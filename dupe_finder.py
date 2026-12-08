@@ -1,4 +1,4 @@
-"""Duplicate File Finder
+"""Dupe Finder
 
 Finds files with identical content inside one or more folders, shows each set
 side by side, and moves the copies you mark into its own bin folder.
@@ -7,7 +7,7 @@ Two files count as duplicates only when every byte matches. A marked copy is
 compared byte by byte with a file that stays, right before it is moved, and
 at least one file of every set always stays.
 
-Deleted files go to "Duplicate Finder Bin" at the top of their own drive,
+Deleted files go to "Dupe Finder Bin" at the top of their own drive,
 under a folder named after the time of deletion, keeping their folder path.
 They can be put back from the Deleted files window, or by hand in Explorer.
 """
@@ -46,9 +46,11 @@ COPY_HINT = re.compile(r"copy|kopya|\(\d+\)\s*$|\s-\s\d+\s*$", re.IGNORECASE)
 PIL_IMAGES = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico"}
 TK_IMAGES = {".png", ".gif"}
 
-BIN_NAME = "Duplicate Finder Bin"
+BIN_NAME = "Dupe Finder Bin"
 
-LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deleted_files_log.txt")
+# A packaged build unpacks into a temporary folder, so the log goes next to the exe.
+PROGRAM_DIR = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+LOG_FILE = os.path.join(PROGRAM_DIR, "deleted_files_log.txt")
 
 
 class Cancelled(Exception):
@@ -377,7 +379,7 @@ class App:
         self.skipped = []
         self.result = None
         self.preview_image = None
-        root.title("Duplicate File Finder")
+        root.title("Dupe Finder")
         root.geometry("1200x860")
         root.minsize(900, 640)
         self._build()

@@ -1,21 +1,27 @@
-<h1 align="center">Duplicate Finder</h1>
+<h1 align="center">Dupe Finder</h1>
 
 <p align="center">
   <b>Find the copies you forgot about. Compare them side by side. Delete them without fear.</b>
 </p>
 
 <p align="center">
+  <a href="https://github.com/Koyan61/DupeFinder/releases/latest/download/DupeFinder.exe"><b>⬇ Download Dupe Finder for Windows</b></a>
+  &nbsp;·&nbsp; <a href="https://github.com/Koyan61/DupeFinder/releases">All versions</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Koyan61/DupeFinder/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/Koyan61/DupeFinder?label=version"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
-  <img alt="Python 3.8+" src="https://img.shields.io/badge/Python-3.8%2B-3776ab">
+  <img alt="Size 13 MB" src="https://img.shields.io/badge/size-13%20MB-success">
   <a href="LICENSE"><img alt="License: PolyForm Shield 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Shield-blue"></a>
 </p>
 
-![Duplicate Finder showing five sets of identical files, with the copies marked for deletion and a photo compared side by side with its copy](docs/screenshot.png)
+![Dupe Finder showing five sets of identical files, with the copies marked for deletion and a photo compared side by side with its copy](docs/screenshot.png)
 
 ## What it does
 
 You copy a photo to the desktop, a document to a USB folder, a download lands twice. Months later you no longer
-know which files are spare. Duplicate Finder checks every file in the folders you give it, of any type, and shows
+know which files are spare. Dupe Finder checks every file in the folders you give it, of any type, and shows
 you the ones that exist more than once.
 
 | | |
@@ -39,12 +45,11 @@ you the ones that exist more than once.
 
 ## Get started
 
-1. Install [Python](https://www.python.org/downloads/) 3.8 or newer if you don't have it.
-2. Download this project (**Code → Download ZIP**) and unpack it.
-3. Double-click **`Start Duplicate Finder.bat`**.
+1. **[Download DupeFinder.exe](https://github.com/Koyan61/DupeFinder/releases/latest/download/DupeFinder.exe).**
+2. Double-click it. The first start takes a few seconds while it unpacks itself.
+   Windows may say "Windows protected your PC" because the program isn't code-signed: click **More info**, then **Run anyway**.
 
-Optional: run `pip install Pillow` to preview JPEG, WebP, BMP and TIFF photos inside the window.
-Without it, PNG and GIF previews still work and every file is still compared correctly.
+That's all: one 13 MB file, no installation, no admin rights. Keep it on your desktop or a USB stick.
 
 ## How to use it
 
@@ -57,14 +62,14 @@ Without it, PNG and GIF previews still work and every file is still compared cor
 
 ![The Deleted files window listing seven deleted copies with their original folders, sizes and deletion times](docs/screenshot-bin.png)
 
-Deleted files go to a folder called `Duplicate Finder Bin` at the top of the drive they were on, so deleting is
+Deleted files go to a folder called `Dupe Finder Bin` at the top of the drive they were on, so deleting is
 instant even for large files. Press **Deleted files** to see them.
 
 - **Restore selected / Restore all** puts files back exactly where they were.
 - **Send selected to Windows Recycle Bin** removes them from the bin. They free disk space once you empty the Windows Recycle Bin.
 
 Inside the bin, each file keeps its full folder path under a folder named after the time it was deleted
-(`D:\Duplicate Finder Bin\2026-12-09 02.30.57\Downloads\Thesis final (1).pdf`), so you can also put files back by hand in Explorer.
+(`D:\Dupe Finder Bin\2026-12-09 02.30.57\Downloads\Thesis final (1).pdf`), so you can also put files back by hand in Explorer.
 Every deletion is also written to `deleted_files_log.txt` next to the program, with the file that was kept.
 
 ## Good to know
@@ -77,13 +82,20 @@ Every deletion is also written to `deleted_files_log.txt` next to the program, w
 
 | | |
 |---|---|
-| System | Windows 10 or 11 |
-| Needs | Python 3.8 or newer (Tkinter is included with it) |
-| Optional | Pillow, for more photo previews |
+| System | Windows 10 or 11, 64-bit |
+| Needs | Nothing else. Python and the picture library are inside the program. |
+
+## Run or build from source
+
+The whole program is one file, [`dupe_finder.py`](dupe_finder.py).
+
+- **Run:** install [Python](https://www.python.org/downloads/) 3.8 or newer, then double-click `Start Dupe Finder.bat`.
+  Optional: `pip install Pillow` for JPEG, WebP, BMP and TIFF previews (PNG and GIF work without it).
+- **Build the exe:** `pip install pyinstaller Pillow`, then run `build.bat`. The result is `dist/DupeFinder.exe`.
 
 ## License
 
-Duplicate Finder is free to use, at home, at school and at work. The source code is available under the
+Dupe Finder is free to use, at home, at school and at work. The source code is available under the
 [PolyForm Shield License 1.0.0](LICENSE): read it, change it and share it for any purpose except offering a competing product.
 
 Made by **BAKKAL**.
