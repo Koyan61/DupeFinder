@@ -1,0 +1,6 @@
+__pycache__/
+build/
+dist/
+*.spec
+deleted_files_log.txt
+.claude/

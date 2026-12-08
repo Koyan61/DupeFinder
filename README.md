@@ -1,0 +1,89 @@
+<h1 align="center">Duplicate Finder</h1>
+
+<p align="center">
+  <b>Find the copies you forgot about. Compare them side by side. Delete them without fear.</b>
+</p>
+
+<p align="center">
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <img alt="Python 3.8+" src="https://img.shields.io/badge/Python-3.8%2B-3776ab">
+  <a href="LICENSE"><img alt="License: PolyForm Shield 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Shield-blue"></a>
+</p>
+
+![Duplicate Finder showing five sets of identical files, with the copies marked for deletion and a photo compared side by side with its copy](docs/screenshot.png)
+
+## What it does
+
+You copy a photo to the desktop, a document to a USB folder, a download lands twice. Months later you no longer
+know which files are spare. Duplicate Finder checks every file in the folders you give it, of any type, and shows
+you the ones that exist more than once.
+
+| | |
+|---|---|
+| 🔍 **Finds exact copies** | Two files are duplicates only when every single byte is the same. The name, date and file type do not matter. |
+| 🖼️ **Lets you compare** | Click a file to see it next to its twin: picture preview, full path, size and dates. Open either one, or show it in its folder. |
+| ⭐ **Suggests the original** | In every set, the file that looks like the original (oldest, no "Copy" or "(1)" in the name) is listed first and kept by default. |
+| ♻ **Deletes safely** | Copies you mark go to the program's own bin first. Put them back with one click, any time. |
+| 🗂️ **Any size, any folder** | Scan one folder or several drives at once. Only files that could be copies are read in full, so big scans stay quick. |
+
+## Why you can trust it with your files
+
+- **It never guesses.** Same size, then same first 64 KB, then the same SHA-256 of the whole file. Only files that pass all three are shown.
+- **It checks again before deleting.** Right before a copy is moved, it is compared byte by byte with a file that stays. If anything changed since the scan, the file is left alone.
+- **One file of every set always stays.** The program refuses to mark the last one.
+- **Nothing is erased.** Deleting moves the file into a bin folder. From there you restore it, or send it on to the Windows Recycle Bin.
+- **Restoring never overwrites.** If another file now sits at the original place, the restore is refused.
+- **It is not fooled by links.** Shortcuts, junctions and hard links are not reported as copies of themselves.
+- **It does not touch the cloud.** Online-only OneDrive files are skipped, not downloaded. Skipped and unreadable files are listed.
+- **Private.** Everything runs on your computer. No account, no upload, no tracking.
+
+## Get started
+
+1. Install [Python](https://www.python.org/downloads/) 3.8 or newer if you don't have it.
+2. Download this project (**Code → Download ZIP**) and unpack it.
+3. Double-click **`Start Duplicate Finder.bat`**.
+
+Optional: run `pip install Pillow` to preview JPEG, WebP, BMP and TIFF photos inside the window.
+Without it, PNG and GIF previews still work and every file is still compared correctly.
+
+## How to use it
+
+1. **Folders to check:** paste a folder path or press **Browse**. Add as many as you like, then press **Find duplicates**.
+2. **Review:** every set of identical files is listed, biggest waste first. Click a file to compare it with its twin.
+   Mark what you don't need with **Space** or a double-click, or press **Mark all copies** to keep only the suggested original of every set.
+3. **Delete marked:** the marked copies move to the bin.
+
+## The bin
+
+![The Deleted files window listing seven deleted copies with their original folders, sizes and deletion times](docs/screenshot-bin.png)
+
+Deleted files go to a folder called `Duplicate Finder Bin` at the top of the drive they were on, so deleting is
+instant even for large files. Press **Deleted files** to see them.
+
+- **Restore selected / Restore all** puts files back exactly where they were.
+- **Send selected to Windows Recycle Bin** removes them from the bin. They free disk space once you empty the Windows Recycle Bin.
+
+Inside the bin, each file keeps its full folder path under a folder named after the time it was deleted
+(`D:\Duplicate Finder Bin\2026-12-09 02.30.57\Downloads\Thesis final (1).pdf`), so you can also put files back by hand in Explorer.
+Every deletion is also written to `deleted_files_log.txt` next to the program, with the file that was kept.
+
+## Good to know
+
+- Only exact copies are found. A photo that was resized, cropped, re-saved or sent through a chat app is a different file and is not matched.
+- Empty files are ignored.
+- Files in the bin still take disk space until you send them on and empty the Windows Recycle Bin.
+
+## System requirements
+
+| | |
+|---|---|
+| System | Windows 10 or 11 |
+| Needs | Python 3.8 or newer (Tkinter is included with it) |
+| Optional | Pillow, for more photo previews |
+
+## License
+
+Duplicate Finder is free to use, at home, at school and at work. The source code is available under the
+[PolyForm Shield License 1.0.0](LICENSE): read it, change it and share it for any purpose except offering a competing product.
+
+Made by **BAKKAL**.
