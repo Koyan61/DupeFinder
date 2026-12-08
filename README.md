@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" width="96" alt="Dupe Finder icon">
+</p>
+
 <h1 align="center">Dupe Finder</h1>
 
 <p align="center">
@@ -92,6 +96,7 @@ The whole program is one file, [`dupe_finder.py`](dupe_finder.py).
 - **Run:** install [Python](https://www.python.org/downloads/) 3.8 or newer, then double-click `Start Dupe Finder.bat`.
   Optional: `pip install Pillow` for JPEG, WebP, BMP and TIFF previews (PNG and GIF work without it).
 - **Build the exe:** `pip install pyinstaller Pillow`, then run `build.bat`. The result is `dist/DupeFinder.exe`.
+- **Icon:** `assets/make_icon.py` draws `icon-master.png` and the smaller sizes from it.
 
 ## License
 

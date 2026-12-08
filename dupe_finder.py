@@ -48,7 +48,9 @@ TK_IMAGES = {".png", ".gif"}
 
 BIN_NAME = "Dupe Finder Bin"
 
-# A packaged build unpacks into a temporary folder, so the log goes next to the exe.
+# A packaged build unpacks its bundled files into a temporary folder, so the
+# icon is read from there and the log goes next to the exe.
+BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 PROGRAM_DIR = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
 LOG_FILE = os.path.join(PROGRAM_DIR, "deleted_files_log.txt")
 
@@ -970,6 +972,10 @@ def main():
         except (AttributeError, OSError):
             pass
     root = tk.Tk()
+    try:
+        root.iconbitmap(default=os.path.join(BUNDLE_DIR, "assets", "icon.ico"))
+    except tk.TclError:
+        pass
     App(root)
     root.mainloop()
 
