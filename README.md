@@ -41,8 +41,6 @@ you the ones that exist more than once.
 
 ![Dupe Finder in dark mode with the same five sets of identical files](docs/screenshot-dark.png)
 
-![Dupe Finder in Turkish: a marked set highlighted in yellow, sorted by the Decision column](docs/screenshot-tr.png)
-
 ## Why you can trust it with your files
 
 - **It never guesses.** Same size, then same first 64 KB, then the same SHA-256 of the whole file. Only files that pass all three are shown.
