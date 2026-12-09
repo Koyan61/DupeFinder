@@ -2,6 +2,10 @@
 
 The version number lives in the `VERSION` file. The program's title bar and the release name read it from there.
 
+## 1.6.1
+
+- Deleted files and Not checked no longer open a second window when one is already open. Pressing the button again brings the open window to the front and refreshes it.
+
 ## 1.6.0
 
 - The Deleted files window is a normal window now: it can be minimised and maximised.

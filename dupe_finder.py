@@ -931,6 +931,8 @@ class App:
         self.worded = {}
         self.sort = None
         self.status_text = lambda: ""
+        self.bin_window = None
+        self.skipped_window = None
         self.buttons = []
         self.windows = [root]
         Font = tkinter.font.Font
@@ -1336,9 +1338,22 @@ class App:
         self.bin_btn.set(text=tr("Deleted files  ({count} · {size})", count=num(len(items)), size=size)
                          if items else "Deleted files")
 
+    def _bring_forward(self, window):
+        if window.state() == "iconic":
+            window.deiconify()
+        window.lift()
+        window.focus_force()
+
     def _show_bin(self):
-        if not self.busy:
-            BinWindow(self)
+        """Open the Deleted files window, or come back to the one that is already open."""
+        if self.busy:
+            return
+        if self.bin_window is not None and self.bin_window.window.winfo_exists():
+            self._bring_forward(self.bin_window.window)
+            if not self.bin_window.busy:
+                self.bin_window._reload()
+        else:
+            self.bin_window = BinWindow(self)
 
     # --------------------------------------------------------------- folders
 
@@ -1445,6 +1460,8 @@ class App:
         self.result = None
         self.summary_var.set("")
         self.skipped_btn.pack_forget()
+        if self.skipped_window is not None and self.skipped_window.winfo_exists():
+            self.skipped_window.destroy()
         self._show_compare(None, None)
 
     def _show_result(self, result):
@@ -1825,7 +1842,10 @@ class App:
                    left=num(len(failed)), list=shown + more))
 
     def _show_skipped(self):
-        window = tk.Toplevel(self.root)
+        if self.skipped_window is not None and self.skipped_window.winfo_exists():
+            self._bring_forward(self.skipped_window)
+            return
+        window = self.skipped_window = tk.Toplevel(self.root)
         window.title(tr("Not checked"))
         window.geometry("900x420")
         self.add_window(window)
