@@ -61,8 +61,12 @@ That's all: one 13 MB file, no installation, no admin rights. Keep it on your de
 ## How to use it
 
 1. **Folders to check:** paste a folder path or press **Browse**. Add as many as you like, then press **Find duplicates**.
-2. **Review:** every set of identical files is listed, biggest waste first. Click a file to compare it with its twin.
-   Mark what you don't need with **Space** or a double-click, or press **Mark all copies** to keep only the suggested original of every set.
+2. **Review:** every set of identical files is one row, biggest waste first, showing the file's name, how many copies
+   there are, their size and where they are. Open a set to see each file, and click a file to compare it with its twin.
+   - **Space** on a file marks or unmarks it. **Space** on a set's row marks all of its copies, or unmarks them all.
+     Select several rows with Shift or Ctrl first to do many at once. A double-click on a file works too.
+   - **Mark all copies** keeps only the suggested original of every set. **Clear marks** undoes all marks.
+   - **Collapse all** and **Expand all** fold and unfold every set. Big results start folded.
 3. **Delete marked:** the marked copies move to the bin.
 
 ## The bin

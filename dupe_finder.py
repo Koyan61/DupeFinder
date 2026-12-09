@@ -49,6 +49,9 @@ TK_IMAGES = {".png", ".gif"}
 
 BIN_NAME = "Dupe Finder Bin"
 
+# Results with more sets than this start collapsed, one row per set.
+AUTO_EXPAND_SETS = 20
+
 # A packaged build unpacks its bundled files into a temporary folder, so the
 # icon is read from there and the log goes next to the exe.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -401,7 +404,7 @@ ICONS = {name: chr(code) for name, code in {
     "folder": 0xE8B7, "add": 0xE710, "remove": 0xE711, "search": 0xE721, "stop": 0xE71A,
     "check": 0xE73E, "clear": 0xE7A7, "star": 0xE734, "toggle": 0xE73A, "open": 0xE8A7,
     "reveal": 0xE838, "bin": 0xE81C, "delete": 0xE74D, "restore": 0xE7A7, "warning": 0xE7BA,
-    "sun": 0xE706, "moon": 0xE708,
+    "sun": 0xE706, "moon": 0xE708, "expand": 0xE70D, "collapse": 0xE70E,
 }.items()}
 
 
@@ -549,6 +552,7 @@ class App:
         self.busy = False
         self.files = {}
         self.marked = set()
+        self.shown = {}
         self.skipped = []
         self.result = None
         self.preview_image = None
@@ -721,7 +725,8 @@ class App:
             frame.grid(row=0, column=column, sticky="nsew", padx=(0, 8) if column == 0 else (8, 0))
             picture = self.paint(
                 tk.Label(frame, image=self.blank, compound="center", height=self.PREVIEW[1],
-                         width=self.PREVIEW[0], justify="left", font=("Consolas", 8)),
+                         width=self.PREVIEW[0], justify="left", font=("Consolas", 8),
+                         wraplength=self.PREVIEW[0] - 12),
                 bg="preview", fg="muted")
             picture.pack(side="left")
             info = self.frame(frame)
@@ -757,6 +762,13 @@ class App:
         ]
         for button in self.review_buttons:
             button.pack(side="left", padx=(0, 8))
+        fold_buttons = [
+            Button(bar, self, "Collapse all", "collapse", lambda: self._set_all_open(False)),
+            Button(bar, self, "Expand all", "expand", lambda: self._set_all_open(True)),
+        ]
+        for button in fold_buttons:
+            button.pack(side="right", padx=(8, 0))
+        self.review_buttons += fold_buttons
 
         holder = self.frame(card)
         holder.pack(fill="both", expand=True, padx=16, pady=(0, 14))
@@ -767,17 +779,17 @@ class App:
         self.tree.heading("folder", text="Folder", anchor="w")
         self.tree.heading("modified", text="Modified", anchor="w")
         self.tree.heading("created", text="Created", anchor="w")
-        self.tree.column("#0", width=330, stretch=False)
-        self.tree.column("decision", width=180, stretch=False)
-        self.tree.column("folder", width=380)
-        self.tree.column("modified", width=130, stretch=False)
-        self.tree.column("created", width=130, stretch=False)
+        self.tree.column("#0", width=300, stretch=False)
+        self.tree.column("decision", width=250, stretch=False)
+        self.tree.column("folder", width=350)
+        self.tree.column("modified", width=124, stretch=False)
+        self.tree.column("created", width=124, stretch=False)
         scroll = ttk.Scrollbar(holder, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y", padx=(4, 0))
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
-        self.tree.bind("<space>", lambda e: self._toggle_selected())
+        self.tree.bind("<space>", self._on_space)
         self.tree.bind("<Double-1>", self._on_double_click)
 
     def _set_busy(self, busy):
@@ -874,20 +886,25 @@ class App:
         self.tree.delete(*self.tree.get_children())
         self.files.clear()
         self.marked.clear()
+        self.shown.clear()
         self.skipped = []
         self.result = None
+        self.summary_var.set("")
         self.skipped_btn.pack_forget()
         self._show_compare(None, None)
 
     def _show_result(self, result):
         self.result = result
         self.skipped = result.skipped
+        expand = len(result.groups) <= AUTO_EXPAND_SETS
         for group in result.groups:
-            group_id = self.tree.insert("", "end", open=True, tags=("group",))
+            group_id = self.tree.insert("", "end", open=expand, tags=("group",))
             for f in group:
-                iid = self.tree.insert(group_id, "end", text=os.path.basename(f.path))
+                iid = self.tree.insert(group_id, "end", text=os.path.basename(f.path), values=(
+                    "", os.path.dirname(f.path), format_time(f.modified), format_time(f.created)))
                 self.files[iid] = f
             self._refresh_group(group_id)
+        self._update_summary()
         if self.skipped:
             self.skipped_btn.set(text=f"{len(self.skipped):,} not checked")
             self.skipped_btn.pack(side="right", padx=(0, 8))
@@ -898,9 +915,11 @@ class App:
             if result.groups else
             f"No duplicates among {result.total_files:,} files{note}."
         )
-        first = self.tree.get_children()
-        if first:
-            self.tree.selection_set(self.tree.get_children(first[0])[0])
+        groups = self.tree.get_children()
+        if groups:
+            first = self.tree.get_children(groups[0])[0] if expand else groups[0]
+            self.tree.selection_set(first)
+            self.tree.focus(first)
             self.tree.focus_set()
 
     # ----------------------------------------------------------------- marks
@@ -909,35 +928,55 @@ class App:
         children = self.tree.get_children(group_id)
         if not children:
             return
-        size = self.files[children[0]].size
+        files = [self.files[iid] for iid in children]
+        original = files[0]
         marked = sum(1 for iid in children if iid in self.marked)
-        text = f"{len(children)} identical files  ·  {format_size(size)} each"
-        self.tree.item(group_id, text=text,
-                       values=(f"{marked} marked" if marked else "", "", "", ""))
+
+        # The set's own row describes the file, so a collapsed set still says what it is.
+        name = os.path.basename(original.path)
+        names = {os.path.basename(f.path).lower() for f in files}
+        if len(names) > 1:
+            name += f"   (+{len(names) - 1} other name{'s' if len(names) > 2 else ''})"
+        folders = list(dict.fromkeys(os.path.dirname(f.path) for f in files))
+        folder = folders[0]
+        if len(folders) > 1:
+            folder += f"   (+{len(folders) - 1} more folder{'s' if len(folders) > 2 else ''})"
+        count = f"{len(children)} files  ·  {format_size(original.size)} each"
+        if marked:
+            count += f"  ·  {marked} marked"
+        self.tree.item(group_id, text=name, values=(count, folder, format_time(original.modified), ""))
+
         for index, iid in enumerate(children):
-            f = self.files[iid]
-            if iid in self.marked:
+            state = (iid in self.marked, index == 0)
+            if self.shown.get(iid) == state:
+                continue
+            self.shown[iid] = state
+            if state[0]:
                 decision, tags = "Delete", ("delete",)
-            elif index == 0:
+            elif state[1]:
                 decision, tags = "Keep  ·  likely original", ("original",)
             else:
                 decision, tags = "Keep", ()
-            self.tree.item(iid, tags=tags, values=(
-                decision, os.path.dirname(f.path), format_time(f.modified), format_time(f.created)))
+            self.tree.item(iid, tags=tags)
+            self.tree.set(iid, "decision", decision)
 
-    def _refresh_all(self):
-        for group_id in self.tree.get_children():
+    def _refresh_all(self, group_ids=None):
+        for group_id in (self.tree.get_children() if group_ids is None else group_ids):
             self._refresh_group(group_id)
         self._update_totals()
         self._on_select()
 
-    def _update_totals(self):
+    def _update_summary(self):
         groups = self.tree.get_children()
-        copies = sum(len(self.tree.get_children(g)) - 1 for g in groups)
-        space = sum(self.files[self.tree.get_children(g)[0]].size * (len(self.tree.get_children(g)) - 1)
-                    for g in groups)
+        copies = space = 0
+        for group_id in groups:
+            children = self.tree.get_children(group_id)
+            copies += len(children) - 1
+            space += self.files[children[0]].size * (len(children) - 1)
         self.summary_var.set(
             f"{len(groups):,} sets  ·  {copies:,} extra copies  ·  {format_size(space)}" if groups else "")
+
+    def _update_totals(self):
         marked_size = sum(self.files[iid].size for iid in self.marked)
         self.delete_btn.set(
             text=f"Delete {len(self.marked):,} marked  ({format_size(marked_size)})"
@@ -948,21 +987,41 @@ class App:
         return [iid for iid in self.tree.selection() if iid in self.files]
 
     def _toggle_selected(self):
+        """Mark or unmark the selected rows; on a set's row, all of its copies."""
         if self.busy:
             return
+        selection = set(self.tree.selection())
+        touched = set()
         refused = False
-        for iid in self._selected_files():
+        for group_id in selection:
+            if group_id in self.files:
+                continue
+            children = self.tree.get_children(group_id)
+            if any(iid in self.marked for iid in children):
+                self.marked.difference_update(children)
+            else:
+                self.marked.update(children[1:])
+            touched.add(group_id)
+        for iid in selection:
+            if iid not in self.files:
+                continue
+            group_id = self.tree.parent(iid)
+            if group_id in selection:
+                continue
+            touched.add(group_id)
             if iid in self.marked:
                 self.marked.discard(iid)
+            elif any(s != iid and s not in self.marked for s in self.tree.get_children(group_id)):
+                self.marked.add(iid)
             else:
-                siblings = self.tree.get_children(self.tree.parent(iid))
-                if any(s != iid and s not in self.marked for s in siblings):
-                    self.marked.add(iid)
-                else:
-                    refused = True
-        self._refresh_all()
+                refused = True
+        self._refresh_all(touched)
         if refused:
             self.status_var.set("One file of every set has to stay, so the last one was not marked.")
+
+    def _on_space(self, event):
+        self._toggle_selected()
+        return "break"
 
     def _on_double_click(self, event):
         iid = self.tree.identify_row(event.y)
@@ -970,6 +1029,18 @@ class App:
             self.tree.selection_set(iid)
             self._toggle_selected()
             return "break"
+
+    def _set_all_open(self, is_open):
+        groups = self.tree.get_children()
+        for group_id in groups:
+            self.tree.item(group_id, open=is_open)
+        if not is_open:
+            # Rows that are now hidden hand their selection to their set.
+            selection = list(dict.fromkeys(self.tree.parent(iid) or iid for iid in self.tree.selection()))
+            self.tree.selection_set(selection)
+            if selection:
+                self.tree.focus(selection[0])
+                self.tree.see(selection[0])
 
     def _mark_all_copies(self):
         self.marked.clear()
@@ -982,12 +1053,14 @@ class App:
         self._refresh_all()
 
     def _keep_only_this(self):
+        touched = set()
         for iid in self._selected_files():
+            touched.add(self.tree.parent(iid))
             for sibling in self.tree.get_children(self.tree.parent(iid)):
                 self.marked.add(sibling)
         for iid in self._selected_files():
             self.marked.discard(iid)
-        self._refresh_all()
+        self._refresh_all(touched)
 
     # --------------------------------------------------------------- compare
 
@@ -1116,15 +1189,18 @@ class App:
         for iid in moved:
             self.tree.delete(iid)
             self.marked.discard(iid)
+            self.shown.pop(iid, None)
             del self.files[iid]
         for group_id in self.tree.get_children():
             children = self.tree.get_children(group_id)
             if len(children) < 2:
                 for iid in children:
                     self.marked.discard(iid)
+                    self.shown.pop(iid, None)
                     del self.files[iid]
                 self.tree.delete(group_id)
         self._set_busy(False)
+        self._update_summary()
         self._refresh_all()
         self.status_var.set(f"Deleted {len(moved):,} files. They are in Deleted files if you want them back.")
         if failed:
