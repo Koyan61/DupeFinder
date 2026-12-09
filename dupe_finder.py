@@ -70,6 +70,17 @@ PROGRAM_DIR = os.path.dirname(sys.executable if getattr(sys, "frozen", False) el
 LOG_FILE = os.path.join(PROGRAM_DIR, "deleted_files_log.txt")
 
 
+def _read_version():
+    try:
+        with open(os.path.join(BUNDLE_DIR, "VERSION"), encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+VERSION = _read_version()
+
+
 class Cancelled(Exception):
     pass
 
@@ -84,187 +95,29 @@ class FileInfo:
         self.created = created
 
 
-# Interface language: "en" or "tr". The English texts in the code are the keys of TURKISH.
+# Interface language: "en" or "tr". The texts live in lang/en.json and lang/tr.json;
+# the English wording written in the code is the key into both files.
 LANGUAGE = "en"
+TEXTS = {}
 
 _TURKISH_MARKS = str.maketrans(",.", ".,")
 
-TURKISH = {
-    # top bar and section 1
-    "Find exact copies, compare them, delete them safely.": "Birebir kopyaları bulun, karşılaştırın, güvenle silin.",
-    "Dark mode": "Koyu mod",
-    "Light mode": "Açık mod",
-    "Choose folders": "Klasörleri seçin",
-    "Everything inside them is checked, subfolders too.": "İçlerindeki her şey taranır, alt klasörler de.",
-    "Paste a folder path here, or press Browse": "Buraya bir klasör yolu yapıştırın ya da Gözat'a basın",
-    "Browse": "Gözat",
-    "Add to list": "Listeye ekle",
-    "No folders yet. The folders you add are listed here.": "Henüz klasör yok. Eklediğiniz klasörler burada listelenir.",
-    "Remove from list": "Listeden çıkar",
-    "Smart search": "Akıllı arama",
-    "Also finds which copies your projects really use, and keeps those.\nTakes longer, because it reads your project files.":
-        "Projelerinizin gerçekten kullandığı kopyaları da bulur ve onları korur.\nProje dosyalarınızı okuduğu için daha uzun sürer.",
-    "Find duplicates": "Kopyaları bul",
-    "Stop": "Durdur",
-    "Choose a folder to check": "Taranacak klasörü seçin",
-    "Folder not found": "Klasör bulunamadı",
-    "This is not a folder:\n{path}": "Bu bir klasör değil:\n{path}",
-    "No folder": "Klasör yok",
-    "Type or paste a folder path, or use Browse.": "Bir klasör yolu yazın ya da yapıştırın, veya Gözat'ı kullanın.",
 
-    # section 2
-    "Review": "İncele",
-    "One row per set of identical files. Mark the copies you don't need. Click a column title to sort.":
-        "Her satır, birbirinin aynısı olan dosyalardan bir grup. Gereksiz kopyaları işaretleyin. Sıralamak için sütun başlığına tıklayın.",
-    "Mark all copies": "Tüm kopyaları işaretle",
-    "Clear marks": "İşaretleri temizle",
-    "Keep only this one": "Yalnızca bunu tut",
-    "Mark / unmark  (Space)": "İşaretle / kaldır  (Boşluk)",
-    "Collapse all": "Tümünü daralt",
-    "Expand all": "Tümünü genişlet",
-    "File": "Dosya",
-    "Decision": "Karar",
-    "Folder": "Klasör",
-    "Last changed": "Son değişiklik",
-    "Created here": "Burada oluşturulma",
-    "Sets: {sets}  ·  Extra copies: {copies}  ·  {size}": "Grup: {sets}  ·  Fazla kopya: {copies}  ·  {size}",
-    "(+{count} other names)": "(+{count} başka ad)",
-    "(+1 other name)": "(+1 başka ad)",
-    "(+{count} more folders)": "(+{count} klasör daha)",
-    "(+1 more folder)": "(+1 klasör daha)",
-    "{count} files  ·  {size} each": "{count} dosya  ·  her biri {size}",
-    "  ·  {count} in use": "  ·  {count} kullanımda",
-    "  ·  {count} marked": "  ·  {count} işaretli",
-    "Delete": "Sil",
-    "Delete  ·  in use!": "Sil  ·  kullanımda!",
-    "Keep": "Tut",
-    "Keep  ·  in use": "Tut  ·  kullanımda",
-    "Keep  ·  likely original": "Tut  ·  muhtemelen asıl",
-    "One file of every set has to stay, so the last one was not marked.":
-        "Her gruptan bir dosya kalmak zorunda, bu yüzden sonuncusu işaretlenmedi.",
+def load_languages():
+    for code in ("en", "tr"):
+        try:
+            with open(os.path.join(BUNDLE_DIR, "lang", code + ".json"), encoding="utf-8") as fh:
+                TEXTS[code] = json.load(fh)
+        except (OSError, ValueError):
+            TEXTS[code] = {}
 
-    # section 3
-    "Compare": "Karşılaştır",
-    "YOU SELECTED": "SEÇTİĞİNİZ",
-    "COMPARED WITH": "KARŞILAŞTIRILAN",
-    "Used by": "Kullanan",
-    "Open file": "Dosyayı aç",
-    "Show in folder": "Klasörde göster",
-    "Click a file in Review to see it next to its identical twin.":
-        "Birebir aynısıyla yan yana görmek için İncele'de bir dosyaya tıklayın.",
-    "Identical: every byte matches ({size} each).   They differ only in {what}, shown in orange.":
-        "Aynı: her bayt eşleşiyor (her biri {size}).   Yalnızca şunlar farklı, turuncu ile gösterilir: {what}.",
-    "name": "ad",
-    "folder": "klasör",
-    "last change": "son değişiklik",
-    "created date": "oluşturulma tarihi",
-    "(the later one, as copies are)": "(daha yeni olan; kopyalarda böyle olur)",
-    "In use, yet marked for deletion": "Kullanımda, ama silinmek üzere işaretli",
-    "Marked for deletion": "Silinmek üzere işaretli",
-    "In use  ·  stays": "Kullanımda  ·  kalıyor",
-    "Likely original  ·  stays": "Muhtemelen asıl  ·  kalıyor",
-    "Copy  ·  stays": "Kopya  ·  kalıyor",
-    "(+{count} more)": "(+{count} tane daha)",
-    "nothing found": "bulunamadı",
-    "not checked (Smart search is off)": "bakılmadı (Akıllı arama kapalı)",
-    "No preview: {error}": "Önizleme yok: {error}",
-    "No built-in preview for this picture type.\nUse Open file to look at it.":
-        "Bu resim türü için yerleşik önizleme yok.\nBakmak için Dosyayı aç'ı kullanın.",
-    "No preview for this file type.\nUse Open file to look at it.":
-        "Bu dosya türü için önizleme yok.\nBakmak için Dosyayı aç'ı kullanın.",
-    "Cannot open": "Açılamıyor",
 
-    # bottom bar, scanning and deleting
-    "Add a folder, then press Find duplicates.": "Bir klasör ekleyin, sonra Kopyaları bul'a basın.",
-    "Delete marked": "İşaretlileri sil",
-    "Delete {count} marked  ({size})": "{count} işaretliyi sil  ({size})",
-    "Deleted files": "Silinen dosyalar",
-    "Deleted files  ({count} · {size})": "Silinen dosyalar  ({count} · {size})",
-    "{count} not checked": "{count} taranmadı",
-    "Listing files…  {count} found": "Dosyalar listeleniyor…  {count} bulundu",
-    "Comparing file beginnings…  {done} of {total}": "Dosya başlangıçları karşılaştırılıyor…  {done} / {total}",
-    "Reading full contents…  {done} of {total}": "İçeriğin tamamı okunuyor…  {done} / {total}",
-    "Smart search: listing the copies…": "Akıllı arama: kopyalar listeleniyor…",
-    "Smart search: reading files that may use the copies…  {count} read":
-        "Akıllı arama: kopyaları kullanıyor olabilecek dosyalar okunuyor…  {count} okundu",
-    "Scan stopped.": "Tarama durduruldu.",
-    "Scan failed: {error}": "Tarama başarısız: {error}",
-    "Checked {files} files in {seconds} s{note}.": "{files} dosya {seconds} sn içinde tarandı{note}.",
-    "No duplicates among {files} files{note}.": "{files} dosya arasında kopya yok{note}.",
-    ", empty files ignored: {count}": ", yok sayılan boş dosya: {count}",
-    ", internal folders such as .git left alone: {count}": ", dokunulmayan .git gibi iç klasör: {count}",
-    ". Smart search read {files} files; copies in use: {copies}":
-        ". Akıllı arama {files} dosya okudu; kullanımdaki kopya: {copies}",
-    "Delete marked files": "İşaretli dosyaları sil",
-    'Delete the marked files ({count}, {size})?\n\n{warning}Each one is compared byte by byte with a file that stays, right before it is moved. A file that no longer matches is left alone.\n\nThey go to the "{bin}" folder on their own drive. You can put them back any time with the Deleted files button.':
-        'İşaretli dosyalar silinsin mi ({count}, {size})?\n\n{warning}Her biri, taşınmadan hemen önce kalan bir dosyayla bayt bayt karşılaştırılır. Artık eşleşmeyen dosyaya dokunulmaz.\n\nDosyalar kendi sürücülerindeki "{bin}" klasörüne gider. Silinen dosyalar düğmesiyle istediğiniz zaman geri koyabilirsiniz.',
-    "WARNING: other files use {count} of them. Whatever uses them will no longer find them.\n\n":
-        "UYARI: Bunlardan {count} tanesini başka dosyalar kullanıyor. Onları kullananlar artık bulamayacak.\n\n",
-    "Checking and moving {done} of {total}…": "Denetleniyor ve taşınıyor: {done} / {total}…",
-    "Files deleted: {count}. They are in Deleted files if you want them back.":
-        "Silinen dosya: {count}. Geri isterseniz Silinen dosyalar'da duruyorlar.",
-    "… and {count} more": "… ve {count} tane daha",
-    "Some files were left alone": "Bazı dosyalara dokunulmadı",
-    "Moved {moved}. Left {left} where they are:\n\n{list}": "Taşınan: {moved}. Yerinde bırakılan: {left}:\n\n{list}",
-    "Not checked": "Taranmayanlar",
-    "These were not compared, so they never appear as duplicates.\n\n":
-        "Bunlar karşılaştırılmadı, bu yüzden kopya olarak hiç görünmezler.\n\n",
-    "bytes": "bayt",
-
-    # reasons shown for single files
-    "online-only cloud file, not downloaded": "yalnızca çevrimiçi bulut dosyası, indirilmedi",
-    "changed while scanning": "tarama sırasında değişti",
-    "same file on disk as {path} (hard link)": "diskte {path} ile aynı dosya (sabit bağlantı)",
-    "no kept file with the same content exists any more": "aynı içeriğe sahip, kalan bir dosya artık yok",
-    "the Recycle Bin is only supported on Windows": "Geri Dönüşüm Kutusu yalnızca Windows'ta desteklenir",
-    "Windows could not move it to the Recycle Bin (code {code})":
-        "Windows bunu Geri Dönüşüm Kutusu'na taşıyamadı (kod {code})",
-    "another file is at the original place now": "asıl yerinde artık başka bir dosya var",
-
-    # deleted files window
-    "Restore selected": "Seçilenleri geri yükle",
-    "Restore all": "Tümünü geri yükle",
-    "Show in bin folder": "Çöp klasöründe göster",
-    "Send selected to Windows Recycle Bin": "Seçilenleri Windows Geri Dönüşüm Kutusu'na gönder",
-    "Was in": "Bulunduğu yer",
-    "Size": "Boyut",
-    "Deleted": "Silinme",
-    "DELETED FILE": "SİLİNEN DOSYA",
-    "THE FILE THAT WAS KEPT": "TUTULAN DOSYA",
-    "Deleted  ·  in the bin": "Silindi  ·  çöpte",
-    "Kept  ·  still there": "Tutuldu  ·  yerinde",
-    "Missing": "Kayıp",
-    "This file is no longer there.": "Bu dosya artık yerinde değil.",
-    "Deleted files here: {count}, {size}. They stay until you restore them or send them to the Windows Recycle Bin.":
-        "Buradaki silinmiş dosya: {count}, {size}. Geri yükleyene ya da Windows Geri Dönüşüm Kutusu'na gönderene kadar burada kalırlar.",
-    "Nothing here.": "Burada bir şey yok.",
-    "Click a deleted file to see it next to the file that was kept, before you remove it for good.":
-        "Kalıcı olarak kaldırmadan önce, tutulan dosyayla yan yana görmek için silinen bir dosyaya tıklayın.",
-    "Which file was kept is not written down for this one: it was deleted with an older version of Dupe Finder. Open it to check before you remove it.":
-        "Bu dosya için hangi dosyanın tutulduğu kayıtlı değil: Dupe Finder'ın eski bir sürümüyle silinmiş. Kaldırmadan önce açıp kontrol edin.",
-    "WARNING: the file that was kept is gone. The deleted file may be the only copy left. Restore it instead of removing it.":
-        "UYARI: tutulan dosya artık yok. Silinen dosya elde kalan tek kopya olabilir. Kaldırmak yerine geri yükleyin.",
-    "Checking that the two still match byte for byte…": "İkisinin hâlâ bayt bayt eşleştiği denetleniyor…",
-    "Identical: every byte still matches. The deleted file is a true copy of the kept one, so removing it loses nothing.   Differences are shown in orange.":
-        "Aynı: her bayt hâlâ eşleşiyor. Silinen dosya, tutulanın gerçek bir kopyası; kaldırınca hiçbir şey kaybolmaz.   Farklar turuncu ile gösterilir.",
-    "WARNING: they no longer match. The kept file has changed since the deletion. Restore the deleted file if you still need what was in it.":
-        "UYARI: artık eşleşmiyorlar. Tutulan dosya silme işleminden sonra değişmiş. İçindekine hâlâ ihtiyacınız varsa silinen dosyayı geri yükleyin.",
-    "Could not compare them: {error}": "Karşılaştırılamadı: {error}",
-    "Restored 1 file.": "1 dosya geri yüklendi.",
-    "Restored {count} files.": "{count} dosya geri yüklendi.",
-    "Sent on 1 file.": "1 dosya gönderildi.",
-    "Sent on {count} files.": "{count} dosya gönderildi.",
-    "Some files stayed in the bin": "Bazı dosyalar çöpte kaldı",
-    "Send to Windows Recycle Bin": "Windows Geri Dönüşüm Kutusu'na gönder",
-    "Send the selected files ({count}) to the Windows Recycle Bin?\n\nThey leave this list. Until you empty the Windows Recycle Bin you can still get them back from there.":
-        "Seçili dosyalar ({count}) Windows Geri Dönüşüm Kutusu'na gönderilsin mi?\n\nBu listeden çıkarlar. Windows Geri Dönüşüm Kutusu'nu boşaltana kadar oradan geri alabilirsiniz.",
-}
+load_languages()
 
 
 def tr(text, **values):
     """Return text in the interface language, with any {placeholders} filled in."""
-    if LANGUAGE == "tr":
-        text = TURKISH.get(text, text)
+    text = TEXTS.get(LANGUAGE, {}).get(text, text)
     return text.format(**values) if values else text
 
 
@@ -489,7 +342,8 @@ class _SHFILEOPSTRUCTW(ctypes.Structure):
     ]
 
 
-def move_to_recycle_bin(path):
+def move_to_recycle_bin(paths):
+    """Send one file, or a list of files in a single step, to the Windows Recycle Bin."""
     if sys.platform != "win32":
         raise RuntimeError(tr("the Recycle Bin is only supported on Windows"))
     FO_DELETE = 3
@@ -501,14 +355,18 @@ def move_to_recycle_bin(path):
     # to the Recycle Bin (too large, or a drive without one).
     FOF_WANTNUKEWARNING = 0x4000
 
-    path = os.path.normpath(os.path.abspath(path))
-    source = ctypes.create_unicode_buffer(path, len(path) + 2)
+    if isinstance(paths, str):
+        paths = [paths]
+    paths = [os.path.normpath(os.path.abspath(path)) for path in paths]
+    joined = "\0".join(paths)
+    source = (ctypes.c_wchar * (len(joined) + 2))()
+    source[:len(joined)] = joined
     op = _SHFILEOPSTRUCTW()
     op.wFunc = FO_DELETE
     op.pFrom = ctypes.cast(source, wintypes.LPCWSTR)
     op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING
     code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
-    if code or op.fAnyOperationsAborted or os.path.exists(path):
+    if code or op.fAnyOperationsAborted or any(os.path.exists(path) for path in paths):
         raise RuntimeError(tr("Windows could not move it to the Recycle Bin (code {code})", code=code))
 
 
@@ -620,6 +478,38 @@ def restore_from_bin(item):
 def discard_from_bin(item):
     move_to_recycle_bin(item.stored)
     _remove_empty_bin_folders(item)
+
+
+def restore_many(items, progress):
+    """Restore binned files; return [(original path, reason)] for those that stayed."""
+    failed = []
+    for index, item in enumerate(items):
+        if index % 50 == 0:
+            progress(index)
+        try:
+            restore_from_bin(item)
+        except Exception as err:
+            failed.append((item.original, _reason(err) if isinstance(err, OSError) else str(err)))
+    return failed
+
+
+def discard_many(items, progress):
+    """Send binned files on to the Windows Recycle Bin, a hundred per step so thousands stay quick."""
+    failed = []
+    for start in range(0, len(items), 100):
+        batch = items[start:start + 100]
+        progress(start)
+        reason = ""
+        try:
+            move_to_recycle_bin([item.stored for item in batch])
+        except Exception as err:
+            reason = str(err)
+        for item in batch:
+            if os.path.exists(item.stored):
+                failed.append((item.original, reason or tr("Windows left it in place")))
+            else:
+                _remove_empty_bin_folders(item)
+    return failed
 
 
 REFERENCE_READ_LIMIT = 16 * 1024 * 1024
@@ -872,7 +762,7 @@ ICONS = {name: chr(code) for name, code in {
     "folder": 0xE8B7, "add": 0xE710, "remove": 0xE711, "search": 0xE721, "stop": 0xE71A,
     "check": 0xE73E, "clear": 0xE7A7, "star": 0xE734, "toggle": 0xE73A, "open": 0xE8A7,
     "reveal": 0xE838, "bin": 0xE81C, "delete": 0xE74D, "restore": 0xE7A7, "warning": 0xE7BA,
-    "sun": 0xE706, "moon": 0xE708, "expand": 0xE70D, "collapse": 0xE70E, "box": 0xE739, "globe": 0xE774,
+    "sun": 0xE706, "moon": 0xE708, "expand": 0xE70D, "collapse": 0xE70E, "box": 0xE739, "globe": 0xE774, "selectall": 0xE8B3,
 }.items()}
 
 
@@ -1053,7 +943,7 @@ class App:
         self.title_font = Font(family="Segoe UI", size=15, weight="bold")
         self.icon_font = Font(family=icon_family, size=11) if icon_family else None
 
-        root.title("Dupe Finder")
+        root.title(f"Dupe Finder {VERSION}".strip())
         root.geometry(f"1280x{min(980, root.winfo_screenheight() - 110)}")
         root.minsize(1000, 700)
         self._build()
@@ -1960,24 +1850,31 @@ class BinWindow:
         self.app = app
         self.items = {}
         self.checks = queue.Queue()
+        self.busy = False
         self.shown = 0
         window = self.window = tk.Toplevel(app.root)
         window.title(tr("Deleted files"))
         window.relabel = self._relabel
         window.geometry(f"1200x{min(800, window.winfo_screenheight() - 140)}")
         window.minsize(960, 620)
-        window.transient(app.root)
         app.add_window(window)
 
         bar = app.frame(window, bg="bg")
-        bar.pack(fill="x", padx=16, pady=(14, 8))
-        Button(bar, app, "Restore selected", "restore",
-               lambda: self._restore(self.tree.selection())).pack(side="left")
-        Button(bar, app, "Restore all", "restore",
-               lambda: self._restore(self.tree.get_children())).pack(side="left", padx=(8, 0))
-        Button(bar, app, "Show in bin folder", "reveal", self._reveal).pack(side="left", padx=(8, 0))
-        Button(bar, app, "Send selected to Windows Recycle Bin", "delete", self._discard,
-               kind="danger").pack(side="right")
+        bar.pack(fill="x", padx=16, pady=(14, 4))
+        self.actions = [
+            Button(bar, app, "Select all", "selectall", self._select_all),
+            Button(bar, app, "Restore selected", "restore", lambda: self._restore(self.tree.selection())),
+            Button(bar, app, "Restore all", "restore", lambda: self._restore(self.tree.get_children())),
+            Button(bar, app, "Show in bin folder", "reveal", self._reveal),
+        ]
+        for button in self.actions:
+            button.pack(side="left", padx=(0, 8))
+        self.actions.append(Button(bar, app, "Send selected to Windows Recycle Bin", "delete", self._discard,
+                                   kind="danger"))
+        self.actions[-1].pack(side="right")
+        app.label(window, bg="bg", fg="muted", font=app.small_font, anchor="w",
+                  text="Shift or Ctrl + click selects several files. Ctrl+A selects all.").pack(
+                      fill="x", padx=16, pady=(0, 8))
 
         self.info_var = tk.StringVar()
         app.label(window, bg="bg", fg="muted", textvariable=self.info_var).pack(
@@ -2016,6 +1913,8 @@ class BinWindow:
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<Double-1>", lambda e: self.app._open(self._selected_path()))
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._show_selected())
+        self.tree.bind("<Control-a>", lambda e: self._select_all())
+        self.tree.bind("<Control-A>", lambda e: self._select_all())
         self._reload()
         self._poll()
 
@@ -2105,24 +2004,28 @@ class BinWindow:
             same = os.path.getsize(stored) == os.path.getsize(kept) and same_content(stored, kept)
         except OSError as err:
             same = _reason(err)
-        self.checks.put((number, same))
+        self.checks.put(("checked", number, same))
 
     def _poll(self):
         if not self.window.winfo_exists():
             return
         try:
             while True:
-                number, same = self.checks.get_nowait()
-                if number != self.shown:
-                    continue
-                if same is True:
-                    self._say("Identical: every byte still matches. The deleted file is a true copy of the kept one, "
-                              "so removing it loses nothing.   Differences are shown in orange.", "original_fg")
-                elif same is False:
-                    self._say("WARNING: they no longer match. The kept file has changed since the deletion. "
-                              "Restore the deleted file if you still need what was in it.", "delete_fg")
-                else:
-                    self._say(tr("Could not compare them: {error}", error=same), "diff_fg")
+                message = self.checks.get_nowait()
+                if message[0] == "progress":
+                    self.info_var.set(tr("Working…  {done} of {total}", done=num(message[1]), total=num(message[2])))
+                elif message[0] == "finished":
+                    self._finished(*message[1:])
+                elif message[1] == self.shown:
+                    same = message[2]
+                    if same is True:
+                        self._say("Identical: every byte still matches. The deleted file is a true copy of the kept one, "
+                                  "so removing it loses nothing.   Differences are shown in orange.", "original_fg")
+                    elif same is False:
+                        self._say("WARNING: they no longer match. The kept file has changed since the deletion. "
+                                  "Restore the deleted file if you still need what was in it.", "delete_fg")
+                    else:
+                        self._say(tr("Could not compare them: {error}", error=same), "diff_fg")
         except queue.Empty:
             pass
         self.window.after(120, self._poll)
@@ -2136,18 +2039,31 @@ class BinWindow:
     def _reveal(self):
         self.app._reveal(self._selected_path())
 
-    def _apply(self, iids, action, done):
-        self.window.configure(cursor="watch")
-        self.window.update_idletasks()
-        count, failed = 0, []
-        for iid in iids:
-            item = self.items[iid]
-            try:
-                action(item)
-                count += 1
-            except Exception as err:
-                failed.append((item.original, _reason(err) if isinstance(err, OSError) else str(err)))
-        self.window.configure(cursor="")
+    def _select_all(self):
+        self.tree.selection_set(self.tree.get_children())
+        return "break"
+
+    def _set_busy(self, busy):
+        self.busy = busy
+        for button in self.actions:
+            button.set_enabled(not busy)
+        self.window.configure(cursor="watch" if busy else "")
+
+    def _apply(self, iids, work, done):
+        """Run restore_many or discard_many on the chosen rows without freezing the window."""
+        if self.busy:
+            return
+        items = [self.items[iid] for iid in iids]
+        self._set_busy(True)
+
+        def run():
+            failed = work(items, lambda count: self.checks.put(("progress", count, len(items))))
+            self.checks.put(("finished", done, len(items) - len(failed), failed))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _finished(self, done, count, failed):
+        self._set_busy(False)
         self._reload(tr(done[0]) if count == 1 else tr(done[1], count=num(count)))
         if failed:
             shown = "\n".join(f"{path}\n    {why}" for path, why in failed[:8])
@@ -2156,18 +2072,18 @@ class BinWindow:
 
     def _restore(self, iids):
         if iids:
-            self._apply(iids, restore_from_bin, ("Restored 1 file.", "Restored {count} files."))
+            self._apply(iids, restore_many, ("Restored 1 file.", "Restored {count} files."))
 
     def _discard(self):
         iids = self.tree.selection()
-        if iids and messagebox.askyesno(
+        if iids and not self.busy and messagebox.askyesno(
             tr("Send to Windows Recycle Bin"),
             tr("Send the selected files ({count}) to the Windows Recycle Bin?\n\n"
                "They leave this list. Until you empty the Windows Recycle Bin you can still get them back from there.",
                count=num(len(iids))),
             parent=self.window,
         ):
-            self._apply(iids, discard_from_bin, ("Sent on 1 file.", "Sent on {count} files."))
+            self._apply(iids, discard_many, ("Sent on 1 file.", "Sent on {count} files."))
 
 
 def main():

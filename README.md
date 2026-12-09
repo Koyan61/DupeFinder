@@ -119,6 +119,8 @@ instant even for large files. Press **Deleted files** to see them.
 - **Click a deleted file** to see it next to the file that was kept in its place. Dupe Finder compares the two again,
   byte by byte, and tells you whether they still match. If the kept file has changed or is gone, it warns you, so you
   never remove the last good copy by mistake.
+- **Select several at once:** Shift + click takes a range, Ctrl + click adds one, and **Select all** (Ctrl+A) takes
+  everything. Thousands of files are restored or sent on in a few seconds.
 - **Restore selected / Restore all** puts files back exactly where they were.
 - **Send selected to Windows Recycle Bin** removes them from the bin. They free disk space once you empty the Windows Recycle Bin.
 
@@ -143,7 +145,8 @@ The theme and language you picked and the Smart search tick are kept in `dupe_fi
 
 ## Run or build from source
 
-The whole program is one file, [`dupe_finder.py`](dupe_finder.py).
+The program is [`dupe_finder.py`](dupe_finder.py). Its texts are in [`lang/en.json`](lang/en.json) and
+[`lang/tr.json`](lang/tr.json), and its version number in [`VERSION`](VERSION); see the [changelog](CHANGELOG.md).
 
 - **Run:** install [Python](https://www.python.org/downloads/) 3.8 or newer, then double-click `Start Dupe Finder.bat`.
   Optional: `pip install Pillow` for JPEG, WebP, BMP and TIFF previews (PNG and GIF work without it).
