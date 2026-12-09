@@ -36,9 +36,12 @@ you the ones that exist more than once.
 | ♻ **Deletes safely** | Copies you mark go to the program's own bin first. Put them back with one click, any time. |
 | 🧠 **Smart search** | Tick it and Dupe Finder also reads your project files to see which copies are really used: a sound in a game scene, a picture on a web page. Those are kept, and only the spare copies are suggested. |
 | 🌙 **Light and dark mode** | Follows your Windows setting when it starts. Switch with one click; your choice is remembered. |
+| 🌐 **English and Türkçe** | Starts in your Windows language. The button in the top bar switches the whole program on the spot, numbers and dates included. |
 | 🗂️ **Any size, any folder** | Scan one folder or several drives at once. Only files that could be copies are read in full, so big scans stay quick. |
 
 ![Dupe Finder in dark mode with the same five sets of identical files](docs/screenshot-dark.png)
+
+![Dupe Finder in Turkish: a marked set highlighted in yellow, sorted by the Decision column](docs/screenshot-tr.png)
 
 ## Why you can trust it with your files
 
@@ -69,6 +72,9 @@ That's all: one 13 MB file, no installation, no admin rights. Keep it on your de
      Select several rows with Shift or Ctrl first to do many at once. A double-click on a file works too.
    - **Mark all copies** keeps only the suggested original of every set. **Clear marks** undoes all marks.
    - **Collapse all** and **Expand all** fold and unfold every set. Big results start folded.
+   - A set that has marked files gets a yellow row, so you can spot it while the list is folded.
+   - Click a column title to sort the sets by name, folder or date; click it again to turn the order round.
+     **Decision** puts the sets with the most marks first.
 3. **Compare:** the file you clicked is shown on the left and the file it is compared with on the right, each with a
    coloured label: green for the likely original, blue for a copy that is in use, red for one marked for deletion, grey
    for a copy that stays. Everything that differs between the two (folder, name, dates) is written in orange.
@@ -120,7 +126,7 @@ Inside the bin, each file keeps its full folder path under a folder named after 
 (`D:\Dupe Finder Bin\2026-12-09 02.30.57\Downloads\Thesis final (1).pdf`), so you can also put files back by hand in Explorer.
 A small list in each of those folders, `Kept originals.tsv`, records which file stayed for each deleted one.
 Every deletion is also written to `deleted_files_log.txt` next to the program, with the file that was kept.
-The theme you picked and the Smart search tick are kept in `dupe_finder_settings.json` in the same place.
+The theme and language you picked and the Smart search tick are kept in `dupe_finder_settings.json` in the same place.
 
 ## Good to know
 

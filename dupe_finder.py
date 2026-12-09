@@ -84,15 +84,212 @@ class FileInfo:
         self.created = created
 
 
+# Interface language: "en" or "tr". The English texts in the code are the keys of TURKISH.
+LANGUAGE = "en"
+
+_TURKISH_MARKS = str.maketrans(",.", ".,")
+
+TURKISH = {
+    # top bar and section 1
+    "Find exact copies, compare them, delete them safely.": "Birebir kopyaları bulun, karşılaştırın, güvenle silin.",
+    "Dark mode": "Koyu mod",
+    "Light mode": "Açık mod",
+    "Choose folders": "Klasörleri seçin",
+    "Everything inside them is checked, subfolders too.": "İçlerindeki her şey taranır, alt klasörler de.",
+    "Paste a folder path here, or press Browse": "Buraya bir klasör yolu yapıştırın ya da Gözat'a basın",
+    "Browse": "Gözat",
+    "Add to list": "Listeye ekle",
+    "No folders yet. The folders you add are listed here.": "Henüz klasör yok. Eklediğiniz klasörler burada listelenir.",
+    "Remove from list": "Listeden çıkar",
+    "Smart search": "Akıllı arama",
+    "Also finds which copies your projects really use, and keeps those.\nTakes longer, because it reads your project files.":
+        "Projelerinizin gerçekten kullandığı kopyaları da bulur ve onları korur.\nProje dosyalarınızı okuduğu için daha uzun sürer.",
+    "Find duplicates": "Kopyaları bul",
+    "Stop": "Durdur",
+    "Choose a folder to check": "Taranacak klasörü seçin",
+    "Folder not found": "Klasör bulunamadı",
+    "This is not a folder:\n{path}": "Bu bir klasör değil:\n{path}",
+    "No folder": "Klasör yok",
+    "Type or paste a folder path, or use Browse.": "Bir klasör yolu yazın ya da yapıştırın, veya Gözat'ı kullanın.",
+
+    # section 2
+    "Review": "İncele",
+    "One row per set of identical files. Mark the copies you don't need. Click a column title to sort.":
+        "Her satır, birbirinin aynısı olan dosyalardan bir grup. Gereksiz kopyaları işaretleyin. Sıralamak için sütun başlığına tıklayın.",
+    "Mark all copies": "Tüm kopyaları işaretle",
+    "Clear marks": "İşaretleri temizle",
+    "Keep only this one": "Yalnızca bunu tut",
+    "Mark / unmark  (Space)": "İşaretle / kaldır  (Boşluk)",
+    "Collapse all": "Tümünü daralt",
+    "Expand all": "Tümünü genişlet",
+    "File": "Dosya",
+    "Decision": "Karar",
+    "Folder": "Klasör",
+    "Last changed": "Son değişiklik",
+    "Created here": "Burada oluşturulma",
+    "Sets: {sets}  ·  Extra copies: {copies}  ·  {size}": "Grup: {sets}  ·  Fazla kopya: {copies}  ·  {size}",
+    "(+{count} other names)": "(+{count} başka ad)",
+    "(+1 other name)": "(+1 başka ad)",
+    "(+{count} more folders)": "(+{count} klasör daha)",
+    "(+1 more folder)": "(+1 klasör daha)",
+    "{count} files  ·  {size} each": "{count} dosya  ·  her biri {size}",
+    "  ·  {count} in use": "  ·  {count} kullanımda",
+    "  ·  {count} marked": "  ·  {count} işaretli",
+    "Delete": "Sil",
+    "Delete  ·  in use!": "Sil  ·  kullanımda!",
+    "Keep": "Tut",
+    "Keep  ·  in use": "Tut  ·  kullanımda",
+    "Keep  ·  likely original": "Tut  ·  muhtemelen asıl",
+    "One file of every set has to stay, so the last one was not marked.":
+        "Her gruptan bir dosya kalmak zorunda, bu yüzden sonuncusu işaretlenmedi.",
+
+    # section 3
+    "Compare": "Karşılaştır",
+    "YOU SELECTED": "SEÇTİĞİNİZ",
+    "COMPARED WITH": "KARŞILAŞTIRILAN",
+    "Used by": "Kullanan",
+    "Open file": "Dosyayı aç",
+    "Show in folder": "Klasörde göster",
+    "Click a file in Review to see it next to its identical twin.":
+        "Birebir aynısıyla yan yana görmek için İncele'de bir dosyaya tıklayın.",
+    "Identical: every byte matches ({size} each).   They differ only in {what}, shown in orange.":
+        "Aynı: her bayt eşleşiyor (her biri {size}).   Yalnızca şunlar farklı, turuncu ile gösterilir: {what}.",
+    "name": "ad",
+    "folder": "klasör",
+    "last change": "son değişiklik",
+    "created date": "oluşturulma tarihi",
+    "(the later one, as copies are)": "(daha yeni olan; kopyalarda böyle olur)",
+    "In use, yet marked for deletion": "Kullanımda, ama silinmek üzere işaretli",
+    "Marked for deletion": "Silinmek üzere işaretli",
+    "In use  ·  stays": "Kullanımda  ·  kalıyor",
+    "Likely original  ·  stays": "Muhtemelen asıl  ·  kalıyor",
+    "Copy  ·  stays": "Kopya  ·  kalıyor",
+    "(+{count} more)": "(+{count} tane daha)",
+    "nothing found": "bulunamadı",
+    "not checked (Smart search is off)": "bakılmadı (Akıllı arama kapalı)",
+    "No preview: {error}": "Önizleme yok: {error}",
+    "No built-in preview for this picture type.\nUse Open file to look at it.":
+        "Bu resim türü için yerleşik önizleme yok.\nBakmak için Dosyayı aç'ı kullanın.",
+    "No preview for this file type.\nUse Open file to look at it.":
+        "Bu dosya türü için önizleme yok.\nBakmak için Dosyayı aç'ı kullanın.",
+    "Cannot open": "Açılamıyor",
+
+    # bottom bar, scanning and deleting
+    "Add a folder, then press Find duplicates.": "Bir klasör ekleyin, sonra Kopyaları bul'a basın.",
+    "Delete marked": "İşaretlileri sil",
+    "Delete {count} marked  ({size})": "{count} işaretliyi sil  ({size})",
+    "Deleted files": "Silinen dosyalar",
+    "Deleted files  ({count} · {size})": "Silinen dosyalar  ({count} · {size})",
+    "{count} not checked": "{count} taranmadı",
+    "Listing files…  {count} found": "Dosyalar listeleniyor…  {count} bulundu",
+    "Comparing file beginnings…  {done} of {total}": "Dosya başlangıçları karşılaştırılıyor…  {done} / {total}",
+    "Reading full contents…  {done} of {total}": "İçeriğin tamamı okunuyor…  {done} / {total}",
+    "Smart search: listing the copies…": "Akıllı arama: kopyalar listeleniyor…",
+    "Smart search: reading files that may use the copies…  {count} read":
+        "Akıllı arama: kopyaları kullanıyor olabilecek dosyalar okunuyor…  {count} okundu",
+    "Scan stopped.": "Tarama durduruldu.",
+    "Scan failed: {error}": "Tarama başarısız: {error}",
+    "Checked {files} files in {seconds} s{note}.": "{files} dosya {seconds} sn içinde tarandı{note}.",
+    "No duplicates among {files} files{note}.": "{files} dosya arasında kopya yok{note}.",
+    ", empty files ignored: {count}": ", yok sayılan boş dosya: {count}",
+    ", internal folders such as .git left alone: {count}": ", dokunulmayan .git gibi iç klasör: {count}",
+    ". Smart search read {files} files; copies in use: {copies}":
+        ". Akıllı arama {files} dosya okudu; kullanımdaki kopya: {copies}",
+    "Delete marked files": "İşaretli dosyaları sil",
+    'Delete the marked files ({count}, {size})?\n\n{warning}Each one is compared byte by byte with a file that stays, right before it is moved. A file that no longer matches is left alone.\n\nThey go to the "{bin}" folder on their own drive. You can put them back any time with the Deleted files button.':
+        'İşaretli dosyalar silinsin mi ({count}, {size})?\n\n{warning}Her biri, taşınmadan hemen önce kalan bir dosyayla bayt bayt karşılaştırılır. Artık eşleşmeyen dosyaya dokunulmaz.\n\nDosyalar kendi sürücülerindeki "{bin}" klasörüne gider. Silinen dosyalar düğmesiyle istediğiniz zaman geri koyabilirsiniz.',
+    "WARNING: other files use {count} of them. Whatever uses them will no longer find them.\n\n":
+        "UYARI: Bunlardan {count} tanesini başka dosyalar kullanıyor. Onları kullananlar artık bulamayacak.\n\n",
+    "Checking and moving {done} of {total}…": "Denetleniyor ve taşınıyor: {done} / {total}…",
+    "Files deleted: {count}. They are in Deleted files if you want them back.":
+        "Silinen dosya: {count}. Geri isterseniz Silinen dosyalar'da duruyorlar.",
+    "… and {count} more": "… ve {count} tane daha",
+    "Some files were left alone": "Bazı dosyalara dokunulmadı",
+    "Moved {moved}. Left {left} where they are:\n\n{list}": "Taşınan: {moved}. Yerinde bırakılan: {left}:\n\n{list}",
+    "Not checked": "Taranmayanlar",
+    "These were not compared, so they never appear as duplicates.\n\n":
+        "Bunlar karşılaştırılmadı, bu yüzden kopya olarak hiç görünmezler.\n\n",
+    "bytes": "bayt",
+
+    # reasons shown for single files
+    "online-only cloud file, not downloaded": "yalnızca çevrimiçi bulut dosyası, indirilmedi",
+    "changed while scanning": "tarama sırasında değişti",
+    "same file on disk as {path} (hard link)": "diskte {path} ile aynı dosya (sabit bağlantı)",
+    "no kept file with the same content exists any more": "aynı içeriğe sahip, kalan bir dosya artık yok",
+    "the Recycle Bin is only supported on Windows": "Geri Dönüşüm Kutusu yalnızca Windows'ta desteklenir",
+    "Windows could not move it to the Recycle Bin (code {code})":
+        "Windows bunu Geri Dönüşüm Kutusu'na taşıyamadı (kod {code})",
+    "another file is at the original place now": "asıl yerinde artık başka bir dosya var",
+
+    # deleted files window
+    "Restore selected": "Seçilenleri geri yükle",
+    "Restore all": "Tümünü geri yükle",
+    "Show in bin folder": "Çöp klasöründe göster",
+    "Send selected to Windows Recycle Bin": "Seçilenleri Windows Geri Dönüşüm Kutusu'na gönder",
+    "Was in": "Bulunduğu yer",
+    "Size": "Boyut",
+    "Deleted": "Silinme",
+    "DELETED FILE": "SİLİNEN DOSYA",
+    "THE FILE THAT WAS KEPT": "TUTULAN DOSYA",
+    "Deleted  ·  in the bin": "Silindi  ·  çöpte",
+    "Kept  ·  still there": "Tutuldu  ·  yerinde",
+    "Missing": "Kayıp",
+    "This file is no longer there.": "Bu dosya artık yerinde değil.",
+    "Deleted files here: {count}, {size}. They stay until you restore them or send them to the Windows Recycle Bin.":
+        "Buradaki silinmiş dosya: {count}, {size}. Geri yükleyene ya da Windows Geri Dönüşüm Kutusu'na gönderene kadar burada kalırlar.",
+    "Nothing here.": "Burada bir şey yok.",
+    "Click a deleted file to see it next to the file that was kept, before you remove it for good.":
+        "Kalıcı olarak kaldırmadan önce, tutulan dosyayla yan yana görmek için silinen bir dosyaya tıklayın.",
+    "Which file was kept is not written down for this one: it was deleted with an older version of Dupe Finder. Open it to check before you remove it.":
+        "Bu dosya için hangi dosyanın tutulduğu kayıtlı değil: Dupe Finder'ın eski bir sürümüyle silinmiş. Kaldırmadan önce açıp kontrol edin.",
+    "WARNING: the file that was kept is gone. The deleted file may be the only copy left. Restore it instead of removing it.":
+        "UYARI: tutulan dosya artık yok. Silinen dosya elde kalan tek kopya olabilir. Kaldırmak yerine geri yükleyin.",
+    "Checking that the two still match byte for byte…": "İkisinin hâlâ bayt bayt eşleştiği denetleniyor…",
+    "Identical: every byte still matches. The deleted file is a true copy of the kept one, so removing it loses nothing.   Differences are shown in orange.":
+        "Aynı: her bayt hâlâ eşleşiyor. Silinen dosya, tutulanın gerçek bir kopyası; kaldırınca hiçbir şey kaybolmaz.   Farklar turuncu ile gösterilir.",
+    "WARNING: they no longer match. The kept file has changed since the deletion. Restore the deleted file if you still need what was in it.":
+        "UYARI: artık eşleşmiyorlar. Tutulan dosya silme işleminden sonra değişmiş. İçindekine hâlâ ihtiyacınız varsa silinen dosyayı geri yükleyin.",
+    "Could not compare them: {error}": "Karşılaştırılamadı: {error}",
+    "Restored 1 file.": "1 dosya geri yüklendi.",
+    "Restored {count} files.": "{count} dosya geri yüklendi.",
+    "Sent on 1 file.": "1 dosya gönderildi.",
+    "Sent on {count} files.": "{count} dosya gönderildi.",
+    "Some files stayed in the bin": "Bazı dosyalar çöpte kaldı",
+    "Send to Windows Recycle Bin": "Windows Geri Dönüşüm Kutusu'na gönder",
+    "Send the selected files ({count}) to the Windows Recycle Bin?\n\nThey leave this list. Until you empty the Windows Recycle Bin you can still get them back from there.":
+        "Seçili dosyalar ({count}) Windows Geri Dönüşüm Kutusu'na gönderilsin mi?\n\nBu listeden çıkarlar. Windows Geri Dönüşüm Kutusu'nu boşaltana kadar oradan geri alabilirsiniz.",
+}
+
+
+def tr(text, **values):
+    """Return text in the interface language, with any {placeholders} filled in."""
+    if LANGUAGE == "tr":
+        text = TURKISH.get(text, text)
+    return text.format(**values) if values else text
+
+
+def num(n, digits=0):
+    """Write a number with the language's thousands and decimal marks."""
+    text = f"{n:,.{digits}f}"
+    return text.translate(_TURKISH_MARKS) if LANGUAGE == "tr" else text
+
+
+def windows_language():
+    try:
+        return "tr" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x1F else "en"
+    except (AttributeError, OSError):
+        return "en"
+
+
 def format_size(n):
     for unit in ("bytes", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
-            return f"{n:,.0f} {unit}" if unit == "bytes" else f"{n:,.1f} {unit}"
+            return f"{num(n, 0 if unit == 'bytes' else 1)} {tr(unit)}"
         n /= 1024
 
 
 def format_time(t):
-    return datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")
+    return datetime.fromtimestamp(t).strftime("%d.%m.%Y %H:%M" if LANGUAGE == "tr" else "%Y-%m-%d %H:%M")
 
 
 def _reason(err):
@@ -185,14 +382,14 @@ def find_duplicates(roots, progress=None, cancelled=None):
                     continue
                 total += 1
                 if getattr(st, "st_file_attributes", 0) & CLOUD_ONLY:
-                    skipped.append((entry.path, "online-only cloud file, not downloaded"))
+                    skipped.append((entry.path, tr("online-only cloud file, not downloaded")))
                     continue
                 if st.st_size == 0:
                     empty += 1
                     continue
                 created = getattr(st, "st_birthtime", st.st_ctime)
                 by_size[st.st_size].append(FileInfo(entry.path, st.st_size, st.st_mtime, created))
-            tick(f"Listing files…  {total:,} found")
+            tick(tr("Listing files…  {count} found", count=num(total)))
 
     candidates = [group for group in by_size.values() if len(group) > 1]
     count = sum(len(group) for group in candidates)
@@ -202,16 +399,16 @@ def find_duplicates(roots, progress=None, cancelled=None):
         physical = {}
         for f in group:
             done += 1
-            tick(f"Comparing file beginnings…  {done:,} of {count:,}", done / count)
+            tick(tr("Comparing file beginnings…  {done} of {total}", done=num(done), total=num(count)), done / count)
             try:
                 st = os.stat(f.path)
                 if st.st_size != f.size:
-                    skipped.append((f.path, "changed while scanning"))
+                    skipped.append((f.path, tr("changed while scanning")))
                     continue
                 # Two names for one file on disk (hard link) are not a copy.
                 ident = (st.st_dev, st.st_ino)
                 if st.st_ino and ident in physical:
-                    skipped.append((f.path, f"same file on disk as {physical[ident]} (hard link)"))
+                    skipped.append((f.path, tr("same file on disk as {path} (hard link)", path=physical[ident])))
                     continue
                 physical[ident] = f.path
                 with open(f.path, "rb") as fh:
@@ -220,7 +417,7 @@ def find_duplicates(roots, progress=None, cancelled=None):
                 skipped.append((f.path, _reason(err)))
                 continue
             if len(head) != min(f.size, HEAD):
-                skipped.append((f.path, "changed while scanning"))
+                skipped.append((f.path, tr("changed while scanning")))
                 continue
             by_head[(f.size, hashlib.sha256(head).digest())].append(f)
 
@@ -244,7 +441,8 @@ def find_duplicates(roots, progress=None, cancelled=None):
                         digest.update(block)
                         read_bytes += len(block)
                         tick(
-                            f"Reading full contents…  {format_size(read_bytes)} of {format_size(total_bytes)}",
+                            tr("Reading full contents…  {done} of {total}",
+                               done=format_size(read_bytes), total=format_size(total_bytes)),
                             read_bytes / total_bytes,
                         )
             except OSError as err:
@@ -275,7 +473,7 @@ def verified_keeper(path, keepers):
             continue
         if os.path.getsize(keeper) == size and same_content(keeper, path):
             return keeper
-    raise RuntimeError("no kept file with the same content exists any more")
+    raise RuntimeError(tr("no kept file with the same content exists any more"))
 
 
 class _SHFILEOPSTRUCTW(ctypes.Structure):
@@ -293,7 +491,7 @@ class _SHFILEOPSTRUCTW(ctypes.Structure):
 
 def move_to_recycle_bin(path):
     if sys.platform != "win32":
-        raise RuntimeError("the Recycle Bin is only supported on Windows")
+        raise RuntimeError(tr("the Recycle Bin is only supported on Windows"))
     FO_DELETE = 3
     FOF_SILENT = 0x0004
     FOF_NOCONFIRMATION = 0x0010
@@ -311,7 +509,7 @@ def move_to_recycle_bin(path):
     op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING
     code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
     if code or op.fAnyOperationsAborted or os.path.exists(path):
-        raise RuntimeError(f"Windows could not move it to the Recycle Bin (code {code})")
+        raise RuntimeError(tr("Windows could not move it to the Recycle Bin (code {code})", code=code))
 
 
 def _drive_root(path):
@@ -413,7 +611,7 @@ def _remove_empty_bin_folders(item):
 def restore_from_bin(item):
     """Put a binned file back where it was; never replaces an existing file."""
     if os.path.lexists(item.original):
-        raise RuntimeError("another file is at the original place now")
+        raise RuntimeError(tr("another file is at the original place now"))
     os.makedirs(os.path.dirname(item.original), exist_ok=True)
     os.rename(item.stored, item.original)
     _remove_empty_bin_folders(item)
@@ -559,7 +757,7 @@ def find_usage(roots, groups, progress=None, cancelled=None):
             package = _unreal_package(f.path)
             if package:
                 packages[package].append(f.path)
-            tick("Smart search: listing the copies…")
+            tick(tr("Smart search: listing the copies…"))
     if not names and not guids:
         return {}, 0
 
@@ -619,7 +817,7 @@ def find_usage(roots, groups, progress=None, cancelled=None):
             except OSError:
                 continue
             read += 1
-            tick(f"Smart search: reading files that may use the copies…  {read:,} read")
+            tick(tr("Smart search: reading files that may use the copies…  {count} read", count=num(read)))
 
             texts = [data]
             if wide.search(data):
@@ -653,7 +851,7 @@ THEMES = {
         "select": "#dde3fb", "select_text": "#1b1e28",
         "group": "#eef1f8", "delete_bg": "#fdeceb", "delete_fg": "#b3261e", "original_fg": "#1a7f37",
         "preview": "#eef0f5", "scroll": "#c9cedb", "used_fg": "#3549c9",
-        "used_bg": "#e4e8fd", "keep_bg": "#e3f5e8", "diff_fg": "#b35900",
+        "used_bg": "#e4e8fd", "keep_bg": "#e3f5e8", "diff_fg": "#b35900", "marked_bg": "#fff0b0",
     },
     "dark": {
         "bg": "#14161b", "surface": "#1d2027", "surface2": "#252932", "border": "#333846",
@@ -664,7 +862,7 @@ THEMES = {
         "select": "#333f80", "select_text": "#ffffff",
         "group": "#262a34", "delete_bg": "#3a2023", "delete_fg": "#ff9388", "original_fg": "#72d391",
         "preview": "#262a33", "scroll": "#454b5c", "used_fg": "#a3b0ff",
-        "used_bg": "#272e58", "keep_bg": "#1c3325", "diff_fg": "#ffb561",
+        "used_bg": "#272e58", "keep_bg": "#1c3325", "diff_fg": "#ffb561", "marked_bg": "#4f4312",
     },
 }
 
@@ -674,7 +872,7 @@ ICONS = {name: chr(code) for name, code in {
     "folder": 0xE8B7, "add": 0xE710, "remove": 0xE711, "search": 0xE721, "stop": 0xE71A,
     "check": 0xE73E, "clear": 0xE7A7, "star": 0xE734, "toggle": 0xE73A, "open": 0xE8A7,
     "reveal": 0xE838, "bin": 0xE81C, "delete": 0xE74D, "restore": 0xE7A7, "warning": 0xE7BA,
-    "sun": 0xE706, "moon": 0xE708, "expand": 0xE70D, "collapse": 0xE70E, "box": 0xE739,
+    "sun": 0xE706, "moon": 0xE708, "expand": 0xE70D, "collapse": 0xE70E, "box": 0xE739, "globe": 0xE774,
 }.items()}
 
 
@@ -749,7 +947,8 @@ class Button(tk.Frame):
         if icon is not None:
             self.icon.configure(text=ICONS[icon] if icon and self.app.icon_font else "")
         if text is not None:
-            self.caption.configure(text=text)
+            self.source = text
+            self.caption.configure(text=tr(text))
         self.icon.pack_forget()
         self.caption.pack_forget()
         has_icon = bool(self.icon.cget("text"))
@@ -828,13 +1027,20 @@ class App:
         self.result = None
         self.preview_image = None
 
+        global LANGUAGE
         self.settings = load_settings()
+        LANGUAGE = self.settings.get("language")
+        if LANGUAGE not in ("en", "tr"):
+            LANGUAGE = windows_language()
         self.theme = self.settings.get("theme")
         if self.theme not in THEMES:
             self.theme = "dark" if windows_prefers_dark() else "light"
         self.smart = bool(self.settings.get("smart"))
         self.colors = THEMES[self.theme]
         self.themed = {}
+        self.worded = {}
+        self.sort = None
+        self.status_text = lambda: ""
         self.buttons = []
         self.windows = [root]
         Font = tkinter.font.Font
@@ -867,8 +1073,15 @@ class App:
         return self.paint(tk.Frame(parent, **options), bg=bg)
 
     def label(self, parent, bg="surface", fg="text", **options):
+        """A themed text label. A text given here is kept so it can be shown in the other language."""
         options.setdefault("font", self.font)
-        return self.paint(tk.Label(parent, **options), bg=bg, fg=fg)
+        source = options.get("text")
+        if source:
+            options["text"] = tr(source)
+        widget = self.paint(tk.Label(parent, **options), bg=bg, fg=fg)
+        if source:
+            self.worded[widget] = source
+        return widget
 
     def card(self, parent, number, title, hint=""):
         outer = self.paint(tk.Frame(parent, highlightthickness=1), bg="surface",
@@ -924,7 +1137,7 @@ class App:
     def fill_side(self, side, status, name, facts, colours, path, preview=None):
         """Show one file in a panel. colours names the palette colour of the name and of each fact."""
         words, chip_bg, chip_fg, stripe = status
-        side.chip.configure(text=words)
+        side.chip.configure(text=tr(words))
         self.paint(side.chip, bg=chip_bg, fg=chip_fg)
         self.paint(side.stripe, bg=stripe)
         side.image, text = preview if preview is not None else (None, "")
@@ -987,6 +1200,7 @@ class App:
         style.map("Vertical.TScrollbar", background=[("active", c["muted"])])
 
         self.tree.tag_configure("group", background=c["group"], foreground=c["text"], font=self.bold_font)
+        self.tree.tag_configure("group_marked", background=c["marked_bg"], foreground=c["text"], font=self.bold_font)
         self.tree.tag_configure("delete", foreground=c["delete_fg"], background=c["delete_bg"])
         self.tree.tag_configure("original", foreground=c["original_fg"])
         self.tree.tag_configure("used", foreground=c["used_fg"])
@@ -1008,6 +1222,9 @@ class App:
                    text="Find exact copies, compare them, delete them safely.").pack(side="left", padx=12, pady=(6, 0))
         self.theme_btn = Button(header, self, command=self._toggle_theme)
         self.theme_btn.pack(side="right")
+        self.language_btn = Button(header, self, "Türkçe" if LANGUAGE == "en" else "English", "globe",
+                                   self._toggle_language)
+        self.language_btn.pack(side="right", padx=(0, 8))
 
         card, _ = self.card(root, 1, "Choose folders", "Everything inside them is checked, subfolders too.")
         card.pack(fill="x", padx=16, pady=6)
@@ -1074,8 +1291,9 @@ class App:
         self.skipped_btn = Button(footer, self, "", "warning", self._show_skipped)
         self.progress = ttk.Progressbar(footer, length=180, maximum=1.0)
         self.progress.pack(side="left")
-        self.status_var = tk.StringVar(value="Add a folder, then press Find duplicates.")
+        self.status_var = tk.StringVar()
         self.label(footer, bg="bg", fg="muted", textvariable=self.status_var).pack(side="left", padx=10)
+        self.say(lambda: tr("Add a folder, then press Find duplicates."))
 
         card, head = self.card(root, 3, "Compare")
         card.pack(side="bottom", fill="x", padx=16, pady=6)
@@ -1093,7 +1311,7 @@ class App:
             self.sides.append(side)
         self._show_compare(None, None)
 
-        card, head = self.card(root, 2, "Review", "One row per set of identical files. Mark the copies you don't need.")
+        card, head = self.card(root, 2, "Review", "One row per set of identical files. Mark the copies you don't need. Click a column title to sort.")
         card.pack(fill="both", expand=True, padx=16, pady=6)
         self.summary_var = tk.StringVar()
         self.label(head, fg="muted", textvariable=self.summary_var).pack(side="right")
@@ -1119,11 +1337,7 @@ class App:
         holder.pack(fill="both", expand=True, padx=16, pady=(0, 14))
         columns = ("decision", "folder", "modified", "created")
         self.tree = ttk.Treeview(holder, columns=columns, selectmode="extended")
-        self.tree.heading("#0", text="File", anchor="w")
-        self.tree.heading("decision", text="Decision", anchor="w")
-        self.tree.heading("folder", text="Folder", anchor="w")
-        self.tree.heading("modified", text="Last changed", anchor="w")
-        self.tree.heading("created", text="Created here", anchor="w")
+        self._label_headings()
         self.tree.column("#0", width=290, stretch=False)
         self.tree.column("decision", width=310, stretch=False)
         self.tree.column("folder", width=310)
@@ -1136,6 +1350,85 @@ class App:
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
         self.tree.bind("<space>", self._on_space)
         self.tree.bind("<Double-1>", self._on_double_click)
+
+    def say(self, compose):
+        """Show a status line. compose is called again when the language changes."""
+        self.status_text = compose
+        self.status_var.set(compose())
+
+    def _toggle_language(self):
+        global LANGUAGE
+        LANGUAGE = "tr" if LANGUAGE == "en" else "en"
+        self.settings["language"] = LANGUAGE
+        save_settings(self.settings)
+        self.root.configure(cursor="watch")
+        self.root.update_idletasks()
+        self._relabel()
+        self.root.configure(cursor="")
+
+    def _relabel(self):
+        """Write every visible text again in the current language."""
+        self.worded = {widget: source for widget, source in self.worded.items() if widget.winfo_exists()}
+        for widget, source in self.worded.items():
+            widget.configure(text=tr(source))
+        self.buttons = [button for button in self.buttons if button.winfo_exists()]
+        for button in self.buttons:
+            button.set(text=button.source)
+        self.language_btn.set(text="Türkçe" if LANGUAGE == "en" else "English")
+        self._label_headings()
+        for iid, f in self.files.items():
+            self.tree.set(iid, "modified", format_time(f.modified))
+            self.tree.set(iid, "created", format_time(f.created))
+        self.shown.clear()
+        self._refresh_all()
+        self._update_summary()
+        self._update_bin_button()
+        if self.skipped:
+            self.skipped_btn.set(text=tr("{count} not checked", count=num(len(self.skipped))))
+        self.status_var.set(self.status_text())
+        self.windows = [window for window in self.windows if window.winfo_exists()]
+        for window in self.windows:
+            relabel = getattr(window, "relabel", None)
+            if relabel:
+                relabel()
+
+    def _label_headings(self):
+        names = (("#0", "File"), ("decision", "Decision"), ("folder", "Folder"),
+                 ("modified", "Last changed"), ("created", "Created here"))
+        for column, name in names:
+            arrow = ""
+            if self.sort and self.sort[0] == column:
+                arrow = "   ▼" if self.sort[1] else "   ▲"
+            self.tree.heading(column, text=tr(name) + arrow, anchor="w",
+                              command=lambda column=column: self._sort_by(column))
+
+    def _sort_by(self, column):
+        """Order the sets by a column; a second click on the same title turns the order round."""
+        if self.busy:
+            return
+        descending = self.sort == (column, False)
+        self.sort = (column, descending)
+
+        def key(group_id):
+            children = self.tree.get_children(group_id)
+            first = self.files[children[0]]
+            if column == "#0":
+                return os.path.basename(first.path).lower()
+            if column == "folder":
+                return os.path.dirname(first.path).lower()
+            if column == "modified":
+                return first.modified
+            if column == "created":
+                return first.created
+            marked = sum(1 for iid in children if iid in self.marked)
+            return (-marked, -first.size * (len(children) - 1))
+
+        for index, group_id in enumerate(sorted(self.tree.get_children(), key=key, reverse=descending)):
+            self.tree.move(group_id, "", index)
+        self._label_headings()
+        selection = self.tree.selection()
+        if selection:
+            self.tree.see(selection[0])
 
     def _set_busy(self, busy):
         self.busy = busy
@@ -1150,7 +1443,8 @@ class App:
     def _update_bin_button(self):
         items = bin_items(self.folder_list.get(0, "end"))
         size = format_size(sum(item.size for item in items))
-        self.bin_btn.set(text=f"Deleted files  ({len(items):,} · {size})" if items else "Deleted files")
+        self.bin_btn.set(text=tr("Deleted files  ({count} · {size})", count=num(len(items)), size=size)
+                         if items else "Deleted files")
 
     def _show_bin(self):
         if not self.busy:
@@ -1159,7 +1453,7 @@ class App:
     # --------------------------------------------------------------- folders
 
     def _browse(self):
-        folder = filedialog.askdirectory(title="Choose a folder to check")
+        folder = filedialog.askdirectory(title=tr("Choose a folder to check"))
         if folder:
             self.path_var.set(os.path.normpath(folder))
             self._add_folder()
@@ -1170,7 +1464,7 @@ class App:
             return True
         folder = os.path.abspath(text)
         if not os.path.isdir(folder):
-            messagebox.showwarning("Folder not found", f"This is not a folder:\n{text}")
+            messagebox.showwarning(tr("Folder not found"), tr("This is not a folder:\n{path}", path=text))
             return False
         if folder not in self.folder_list.get(0, "end"):
             self.folder_list.insert("end", folder)
@@ -1204,7 +1498,7 @@ class App:
             return
         roots = list(self.folder_list.get(0, "end"))
         if not roots:
-            messagebox.showinfo("No folder", "Type or paste a folder path, or use Browse.")
+            messagebox.showinfo(tr("No folder"), tr("Type or paste a folder path, or use Browse."))
             return
         self._clear_results()
         self.cancel.clear()
@@ -1226,9 +1520,9 @@ class App:
                     group.sort(key=lambda f: (f.path not in result.used, original_rank(f)))
             self.messages.put(("scanned", result))
         except Cancelled:
-            self.messages.put(("stopped", "Scan stopped."))
+            self.messages.put(("stopped", lambda: tr("Scan stopped.")))
         except Exception as err:
-            self.messages.put(("stopped", f"Scan failed: {err}"))
+            self.messages.put(("stopped", lambda err=err: tr("Scan failed: {error}", error=err)))
 
     def _poll(self):
         try:
@@ -1242,7 +1536,7 @@ class App:
                     self._show_result(message[1])
                 elif kind == "stopped":
                     self._set_busy(False)
-                    self.status_var.set(message[1])
+                    self.say(message[1])
                 elif kind == "deleted":
                     self._after_delete(message[1], message[2])
         except queue.Empty:
@@ -1255,6 +1549,8 @@ class App:
         self.marked.clear()
         self.shown.clear()
         self.used = {}
+        self.sort = None
+        self._label_headings()
         self.skipped = []
         self.result = None
         self.summary_var.set("")
@@ -1275,26 +1571,33 @@ class App:
             self._refresh_group(group_id)
         self._update_summary()
         if self.skipped:
-            self.skipped_btn.set(text=f"{len(self.skipped):,} not checked")
+            self.skipped_btn.set(text=tr("{count} not checked", count=num(len(self.skipped))))
             self.skipped_btn.pack(side="right", padx=(0, 8))
         self._set_busy(False)
-        note = f", {result.empty_files:,} empty files ignored" if result.empty_files else ""
-        if getattr(result, "protected_folders", 0):
-            note += f", {result.protected_folders:,} internal folders such as .git left alone"
-        if getattr(result, "files_read", None) is not None:
-            note += (f". Smart search read {result.files_read:,} files and found "
-                     f"{len(self.used):,} copies in use")
-        self.status_var.set(
-            f"Checked {result.total_files:,} files in {result.seconds:.1f} s{note}."
-            if result.groups else
-            f"No duplicates among {result.total_files:,} files{note}."
-        )
+        self.say(self._scan_status)
         groups = self.tree.get_children()
         if groups:
             first = self.tree.get_children(groups[0])[0] if expand else groups[0]
             self.tree.selection_set(first)
             self.tree.focus(first)
             self.tree.focus_set()
+
+    def _scan_status(self):
+        result = self.result
+        if result is None:
+            return ""
+        note = ""
+        if result.empty_files:
+            note += tr(", empty files ignored: {count}", count=num(result.empty_files))
+        if getattr(result, "protected_folders", 0):
+            note += tr(", internal folders such as .git left alone: {count}", count=num(result.protected_folders))
+        if getattr(result, "files_read", None) is not None:
+            note += tr(". Smart search read {files} files; copies in use: {copies}",
+                       files=num(result.files_read), copies=num(len(self.used)))
+        if result.groups:
+            return tr("Checked {files} files in {seconds} s{note}.", files=num(result.total_files),
+                      seconds=num(result.seconds, 1), note=note)
+        return tr("No duplicates among {files} files{note}.", files=num(result.total_files), note=note)
 
     # ----------------------------------------------------------------- marks
 
@@ -1310,18 +1613,21 @@ class App:
         name = os.path.basename(original.path)
         names = {os.path.basename(f.path).lower() for f in files}
         if len(names) > 1:
-            name += f"   (+{len(names) - 1} other name{'s' if len(names) > 2 else ''})"
+            name += "   " + (tr("(+{count} other names)", count=len(names) - 1) if len(names) > 2
+                             else tr("(+1 other name)"))
         folders = list(dict.fromkeys(os.path.dirname(f.path) for f in files))
         folder = folders[0]
         if len(folders) > 1:
-            folder += f"   (+{len(folders) - 1} more folder{'s' if len(folders) > 2 else ''})"
-        count = f"{len(children)} files  ·  {format_size(original.size)} each"
+            folder += "   " + (tr("(+{count} more folders)", count=len(folders) - 1) if len(folders) > 2
+                               else tr("(+1 more folder)"))
+        count = tr("{count} files  ·  {size} each", count=len(children), size=format_size(original.size))
         in_use = sum(1 for f in files if f.path in self.used)
         if in_use:
-            count += f"  ·  {in_use} in use"
+            count += tr("  ·  {count} in use", count=in_use)
         if marked:
-            count += f"  ·  {marked} marked"
-        self.tree.item(group_id, text=name, values=(count, folder, format_time(original.modified), ""))
+            count += tr("  ·  {count} marked", count=marked)
+        self.tree.item(group_id, text=name, values=(count, folder, format_time(original.modified), ""),
+                       tags=("group_marked",) if marked else ("group",))
 
         for index, iid in enumerate(children):
             state = (iid in self.marked, index == 0)
@@ -1337,7 +1643,7 @@ class App:
             else:
                 decision, tags = "Keep", ()
             self.tree.item(iid, tags=tags)
-            self.tree.set(iid, "decision", decision)
+            self.tree.set(iid, "decision", tr(decision))
 
     def _refresh_all(self, group_ids=None):
         for group_id in (self.tree.get_children() if group_ids is None else group_ids):
@@ -1353,12 +1659,13 @@ class App:
             copies += len(children) - 1
             space += self.files[children[0]].size * (len(children) - 1)
         self.summary_var.set(
-            f"{len(groups):,} sets  ·  {copies:,} extra copies  ·  {format_size(space)}" if groups else "")
+            tr("Sets: {sets}  ·  Extra copies: {copies}  ·  {size}", sets=num(len(groups)), copies=num(copies),
+               size=format_size(space)) if groups else "")
 
     def _update_totals(self):
         marked_size = sum(self.files[iid].size for iid in self.marked)
         self.delete_btn.set(
-            text=f"Delete {len(self.marked):,} marked  ({format_size(marked_size)})"
+            text=tr("Delete {count} marked  ({size})", count=num(len(self.marked)), size=format_size(marked_size))
             if self.marked else "Delete marked")
         self.delete_btn.set_enabled(bool(self.marked) and not self.busy)
 
@@ -1396,7 +1703,7 @@ class App:
                 refused = True
         self._refresh_all(touched)
         if refused:
-            self.status_var.set("One file of every set has to stay, so the last one was not marked.")
+            self.say(lambda: tr("One file of every set has to stay, so the last one was not marked."))
 
     def _spare_copies(self, children):
         """The rows of a set that marking the whole set takes: not the first, and nothing in use."""
@@ -1478,15 +1785,15 @@ class App:
     def _used_by(self, f):
         users = self.used.get(f.path)
         if users:
-            more = f"  (+{len(users) - 1} more)" if len(users) > 1 else ""
+            more = "  " + tr("(+{count} more)", count=len(users) - 1) if len(users) > 1 else ""
             return os.sep.join(users[0].split(os.sep)[-2:]) + more
         if self.result is not None and getattr(self.result, "files_read", None) is not None:
-            return "nothing found"
-        return "not checked (Smart search is off)"
+            return tr("nothing found")
+        return tr("not checked (Smart search is off)")
 
     def _show_compare(self, left, right):
         if left is None:
-            self.verdict.configure(text="Click a file in Review to see it next to its identical twin.")
+            self.verdict.configure(text=tr("Click a file in Review to see it next to its identical twin."))
             self.paint(self.verdict, fg="muted")
             for side in self.sides:
                 self.clear_side(side)
@@ -1501,16 +1808,16 @@ class App:
         } for f in pair]
         words = {"name": "name", "folder": "folder", "modified": "last change", "created": "created date"}
         differs = [key for key in words if facts[0][key] != facts[1][key]]
-        self.verdict.configure(
-            text=f"Identical: every byte matches ({format_size(pair[0].size)} each).   "
-                 f"They differ only in {', '.join(words[key] for key in differs)}, shown in orange.")
+        self.verdict.configure(text=tr(
+            "Identical: every byte matches ({size} each).   They differ only in {what}, shown in orange.",
+            size=format_size(pair[0].size), what=", ".join(tr(words[key]) for key in differs)))
         self.paint(self.verdict, fg="original_fg")
         first_created = min(f.created for f in pair)
         for side, iid, f, fact in zip(self.sides, (left, right), pair, facts):
             colours = {key: "diff_fg" for key in differs}
             colours["used"] = "used_fg" if f.path in self.used else "muted"
             if f.created - first_created > 60:
-                fact["created"] += "   (the later one, as copies are)"
+                fact["created"] += "   " + tr("(the later one, as copies are)")
             fact["used"] = self._used_by(f)
             self.fill_side(side, self._status(iid), fact["name"], fact, colours, f.path, preview)
 
@@ -1532,20 +1839,20 @@ class App:
             with open(path, "rb") as fh:
                 data = fh.read(2048)
         except Exception as err:
-            return None, f"No preview: {err}"
+            return None, tr("No preview: {error}", error=err)
         if b"\0" not in data:
             lines = data.decode("utf-8", errors="replace").splitlines()[:11]
             return None, "\n".join(line[:38] for line in lines)
         if Image is None and extension in PIL_IMAGES:
-            return None, "No built-in preview for this picture type.\nUse Open file to look at it."
-        return None, "No preview for this file type.\nUse Open file to look at it."
+            return None, tr("No built-in preview for this picture type.\nUse Open file to look at it.")
+        return None, tr("No preview for this file type.\nUse Open file to look at it.")
 
     def _open(self, path):
         if path:
             try:
                 os.startfile(path)
             except OSError as err:
-                messagebox.showwarning("Cannot open", str(err))
+                messagebox.showwarning(tr("Cannot open"), str(err))
 
     def _reveal(self, path):
         if path:
@@ -1565,15 +1872,16 @@ class App:
             jobs.extend((iid, self.files[iid].path, keepers) for iid in children if iid in self.marked)
         size = sum(self.files[iid].size for iid, _, _ in jobs)
         in_use = sum(1 for _, path, _ in jobs if path in self.used)
-        warning = (f"WARNING: {in_use:,} of them are used by other files. "
-                   "Whatever uses them will no longer find them.\n\n" if in_use else "")
+        warning = tr("WARNING: other files use {count} of them. Whatever uses them will no longer find them.\n\n",
+                     count=num(in_use)) if in_use else ""
         if not messagebox.askyesno(
-            "Delete marked files",
-            f"Delete {len(jobs):,} marked files ({format_size(size)})?\n\n{warning}"
-            "Each one is compared byte by byte with a file that stays, right before it is moved. "
-            "A file that no longer matches is left alone.\n\n"
-            f"They go to the \"{BIN_NAME}\" folder on their own drive. "
-            "You can put them back any time with the Deleted files button.",
+            tr("Delete marked files"),
+            tr("Delete the marked files ({count}, {size})?\n\n{warning}"
+               "Each one is compared byte by byte with a file that stays, right before it is moved. "
+               "A file that no longer matches is left alone.\n\n"
+               "They go to the \"{bin}\" folder on their own drive. "
+               "You can put them back any time with the Deleted files button.",
+               count=num(len(jobs)), size=format_size(size), warning=warning, bin=BIN_NAME),
         ):
             return
         self.cancel.clear()
@@ -1586,7 +1894,8 @@ class App:
         for index, (iid, path, keepers) in enumerate(jobs):
             if self.cancel.is_set():
                 break
-            self.messages.put(("progress", f"Checking and moving {index + 1:,} of {len(jobs):,}…", index / len(jobs)))
+            self.messages.put(("progress", tr("Checking and moving {done} of {total}…", done=num(index + 1),
+                                              total=num(len(jobs))), index / len(jobs)))
             try:
                 keeper = verified_keeper(path, keepers)
                 move_to_bin(path, batch, keeper)
@@ -1614,17 +1923,20 @@ class App:
         self._set_busy(False)
         self._update_summary()
         self._refresh_all()
-        self.status_var.set(f"Deleted {len(moved):,} files. They are in Deleted files if you want them back.")
+        count = len(moved)
+        self.say(lambda: tr("Files deleted: {count}. They are in Deleted files if you want them back.",
+                            count=num(count)))
         if failed:
             shown = "\n".join(f"{path}\n    {why}" for path, why in failed[:8])
-            more = f"\n… and {len(failed) - 8} more" if len(failed) > 8 else ""
+            more = "\n" + tr("… and {count} more", count=len(failed) - 8) if len(failed) > 8 else ""
             messagebox.showwarning(
-                "Some files were left alone",
-                f"Moved {len(moved):,}. Left {len(failed):,} where they are:\n\n{shown}{more}")
+                tr("Some files were left alone"),
+                tr("Moved {moved}. Left {left} where they are:\n\n{list}", moved=num(len(moved)),
+                   left=num(len(failed)), list=shown + more))
 
     def _show_skipped(self):
         window = tk.Toplevel(self.root)
-        window.title("Not checked")
+        window.title(tr("Not checked"))
         window.geometry("900x420")
         self.add_window(window)
         text = self.paint(
@@ -1635,7 +1947,7 @@ class App:
         text.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         text.pack(fill="both", expand=True)
-        text.insert("end", "These were not compared, so they never appear as duplicates.\n\n")
+        text.insert("end", tr("These were not compared, so they never appear as duplicates.\n\n"))
         for path, why in self.skipped:
             text.insert("end", f"{path}\n    {why}\n")
         text.configure(state="disabled")
@@ -1650,7 +1962,8 @@ class BinWindow:
         self.checks = queue.Queue()
         self.shown = 0
         window = self.window = tk.Toplevel(app.root)
-        window.title("Deleted files")
+        window.title(tr("Deleted files"))
+        window.relabel = self._relabel
         window.geometry(f"1200x{min(800, window.winfo_screenheight() - 140)}")
         window.minsize(960, 620)
         window.transient(app.root)
@@ -1692,10 +2005,7 @@ class BinWindow:
                            highlightbackground="border", highlightcolor="border")
         holder.pack(fill="both", expand=True, padx=16)
         self.tree = ttk.Treeview(holder, columns=("folder", "size", "deleted"), selectmode="extended")
-        self.tree.heading("#0", text="File", anchor="w")
-        self.tree.heading("folder", text="Was in", anchor="w")
-        self.tree.heading("size", text="Size", anchor="w")
-        self.tree.heading("deleted", text="Deleted", anchor="w")
+        self._label_headings()
         self.tree.column("#0", width=300, stretch=False)
         self.tree.column("folder", width=460)
         self.tree.column("size", width=90, stretch=False)
@@ -1709,6 +2019,15 @@ class BinWindow:
         self._reload()
         self._poll()
 
+    def _label_headings(self):
+        for column, name in (("#0", "File"), ("folder", "Was in"), ("size", "Size"), ("deleted", "Deleted")):
+            self.tree.heading(column, text=tr(name), anchor="w")
+
+    def _relabel(self):
+        self.window.title(tr("Deleted files"))
+        self._label_headings()
+        self._reload()
+
     def _reload(self, note=""):
         self.tree.delete(*self.tree.get_children())
         self.items = {}
@@ -1717,8 +2036,9 @@ class BinWindow:
                 os.path.dirname(item.original), format_size(item.size), item.batch.replace(".", ":")))
             self.items[iid] = item
         size = format_size(sum(item.size for item in self.items.values()))
-        summary = (f"{len(self.items):,} deleted files, {size}. They stay here until you restore them "
-                   "or send them to the Windows Recycle Bin." if self.items else "Nothing here.")
+        summary = tr("Deleted files here: {count}, {size}. They stay until you restore them "
+                     "or send them to the Windows Recycle Bin.", count=num(len(self.items)), size=size
+                     ) if self.items else tr("Nothing here.")
         self.info_var.set(f"{note}  {summary}".strip())
         self.app._update_bin_button()
         self._show_selected()
@@ -1726,7 +2046,7 @@ class BinWindow:
     # --------------------------------------------------------------- compare
 
     def _say(self, text, colour):
-        self.verdict.configure(text=text)
+        self.verdict.configure(text=tr(text))
         self.app.paint(self.verdict, fg=colour)
 
     def _show_selected(self):
@@ -1765,7 +2085,7 @@ class BinWindow:
             app.fill_side(self.sides[0], status, deleted_name, deleted, {}, item.stored, app._preview(item.stored))
             app.fill_side(self.sides[1], ("Missing", "delete_bg", "delete_fg", "danger"), kept_name,
                           {"folder": kept_folder}, {"name": "delete_fg", "folder": "delete_fg"}, None,
-                          (None, "This file is no longer there."))
+                          (None, tr("This file is no longer there.")))
             self._say("WARNING: the file that was kept is gone. The deleted file may be the only copy left. "
                       "Restore it instead of removing it.", "delete_fg")
             return
@@ -1802,7 +2122,7 @@ class BinWindow:
                     self._say("WARNING: they no longer match. The kept file has changed since the deletion. "
                               "Restore the deleted file if you still need what was in it.", "delete_fg")
                 else:
-                    self._say(f"Could not compare them: {same}", "diff_fg")
+                    self._say(tr("Could not compare them: {error}", error=same), "diff_fg")
         except queue.Empty:
             pass
         self.window.after(120, self._poll)
@@ -1828,25 +2148,26 @@ class BinWindow:
             except Exception as err:
                 failed.append((item.original, _reason(err) if isinstance(err, OSError) else str(err)))
         self.window.configure(cursor="")
-        self._reload(f"{done} {count:,} file{'' if count == 1 else 's'}.")
+        self._reload(tr(done[0]) if count == 1 else tr(done[1], count=num(count)))
         if failed:
             shown = "\n".join(f"{path}\n    {why}" for path, why in failed[:8])
-            more = f"\n… and {len(failed) - 8} more" if len(failed) > 8 else ""
-            messagebox.showwarning("Some files stayed in the bin", f"{shown}{more}", parent=self.window)
+            more = "\n" + tr("… and {count} more", count=len(failed) - 8) if len(failed) > 8 else ""
+            messagebox.showwarning(tr("Some files stayed in the bin"), f"{shown}{more}", parent=self.window)
 
     def _restore(self, iids):
         if iids:
-            self._apply(iids, restore_from_bin, "Restored")
+            self._apply(iids, restore_from_bin, ("Restored 1 file.", "Restored {count} files."))
 
     def _discard(self):
         iids = self.tree.selection()
         if iids and messagebox.askyesno(
-            "Send to Windows Recycle Bin",
-            f"Send {len(iids):,} selected files to the Windows Recycle Bin?\n\n"
-            "They leave this list. Until you empty the Windows Recycle Bin you can still get them back from there.",
+            tr("Send to Windows Recycle Bin"),
+            tr("Send the selected files ({count}) to the Windows Recycle Bin?\n\n"
+               "They leave this list. Until you empty the Windows Recycle Bin you can still get them back from there.",
+               count=num(len(iids))),
             parent=self.window,
         ):
-            self._apply(iids, discard_from_bin, "Sent on")
+            self._apply(iids, discard_from_bin, ("Sent on 1 file.", "Sent on {count} files."))
 
 
 def main():
