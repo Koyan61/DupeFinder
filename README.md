@@ -34,6 +34,7 @@ you the ones that exist more than once.
 | 🖼️ **Lets you compare** | Click a file to see it next to its twin: picture preview, full path, size and dates. Open either one, or show it in its folder. |
 | ⭐ **Suggests the original** | In every set, the file that looks like the original (oldest, no "Copy" or "(1)" in the name) is listed first and kept by default. |
 | ♻ **Deletes safely** | Copies you mark go to the program's own bin first. Put them back with one click, any time. |
+| 🧠 **Smart search** | Tick it and Dupe Finder also reads your project files to see which copies are really used: a sound in a game scene, a picture on a web page. Those are kept, and only the spare copies are suggested. |
 | 🌙 **Light and dark mode** | Follows your Windows setting when it starts. Switch with one click; your choice is remembered. |
 | 🗂️ **Any size, any folder** | Scan one folder or several drives at once. Only files that could be copies are read in full, so big scans stay quick. |
 
@@ -69,6 +70,31 @@ That's all: one 13 MB file, no installation, no admin rights. Keep it on your de
    - **Collapse all** and **Expand all** fold and unfold every set. Big results start folded.
 3. **Delete marked:** the marked copies move to the bin.
 
+## Smart search
+
+Two identical files are not always spare. The sound effect in your asset folder and the one inside your game are the
+same bytes, but the game needs its copy. With **Smart search** ticked, the scan takes longer and also finds out which
+copies are in use:
+
+- It reads every file in the scanned folders that can name other files (scenes, scripts, project and settings files,
+  web pages, documents, engine assets) and looks for the copies' file names.
+- It knows Unity's asset ids (from `.meta` files) and Unreal's `/Game/...` asset names.
+- When several files share a name, the mention goes to the one whose folders match what is written, then to the
+  nearest one. So two projects that each use their own `sounds/hit.wav` both keep theirs.
+- A file's own companion (`hit.wav.import`, `tex.png.meta`) and caches or history (`.git`, `.godot`, Unity's `Library`,
+  Unreal's `Intermediate` and `Saved`, `node_modules`) do not count as a use.
+
+A copy in use is shown in blue as **Keep · in use**, leads its set, and the Compare panel says what uses it.
+**Mark all copies** and **Space** on a set never mark it. You can still mark it by hand; the delete question then warns you.
+
+What it cannot know:
+
+- It finds names, not behaviour. A file that a program opens by a name it builds while running is not seen.
+- Only the folders you scan are read. Something outside them may still use a file.
+- A file that nothing names is not protected even if it matters, such as a project's own settings file.
+- A backup copy of a whole project uses its own files, so those show as in use too.
+- Only the first 16 MB of each file is read.
+
 ## The bin
 
 ![The Deleted files window listing seven deleted copies with their original folders, sizes and deletion times](docs/screenshot-bin.png)
@@ -82,7 +108,7 @@ instant even for large files. Press **Deleted files** to see them.
 Inside the bin, each file keeps its full folder path under a folder named after the time it was deleted
 (`D:\Dupe Finder Bin\2026-12-09 02.30.57\Downloads\Thesis final (1).pdf`), so you can also put files back by hand in Explorer.
 Every deletion is also written to `deleted_files_log.txt` next to the program, with the file that was kept.
-The theme you picked is kept in `dupe_finder_settings.json` in the same place.
+The theme you picked and the Smart search tick are kept in `dupe_finder_settings.json` in the same place.
 
 ## Good to know
 

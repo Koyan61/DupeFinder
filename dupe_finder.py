@@ -30,6 +30,7 @@ from ctypes import wintypes
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 try:
     from PIL import Image, ImageOps, ImageTk
@@ -373,6 +374,223 @@ def discard_from_bin(item):
     _remove_empty_bin_folders(item)
 
 
+REFERENCE_READ_LIMIT = 16 * 1024 * 1024
+
+# Pictures, sound, video, archives and programs do not name other files.
+NOT_READ_FOR_REFERENCES = {
+    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico", ".psd", ".tga", ".dds",
+    ".exr", ".hdr", ".heic",
+    ".wav", ".mp3", ".ogg", ".flac", ".aac", ".m4a", ".wma", ".aiff", ".opus",
+    ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".flv", ".m4v",
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".iso", ".cab", ".pak",
+    ".ttf", ".otf", ".woff", ".woff2",
+    ".exe", ".dll", ".pdb", ".lib", ".pyc", ".msi", ".sys", ".bin", ".class",
+    ".pdf", ".docx", ".xlsx", ".pptx",
+}
+
+# Caches and version history list every file they have seen, which is not a use.
+CACHE_FOLDERS = {".git", ".svn", ".hg", ".godot", ".import", "node_modules", "__pycache__", ".vs", ".idea"}
+UNITY_CACHE_FOLDERS = {"library", "temp", "logs", "obj"}
+UNREAL_CACHE_FOLDERS = {"intermediate", "saved", "deriveddatacache", "binaries"}
+
+_PATH_STOP = re.compile(rb'[\x00-\x1f"<>|*?]')
+_WORD_START = re.compile(r"[\s(\[{=,;:'`#!&+]")
+_UNITY_GUID = re.compile(rb"guid: ([0-9a-f]{32})")
+_WIDE_ASCII = re.compile(rb"([\x20-\x7e])\x00")
+_UNREAL_PACKAGE = re.compile(rb"/Game/[^\x00-\x1f\"<>|*?.:']+")
+
+
+def _unity_guid(path):
+    try:
+        with open(path + ".meta", "rb") as fh:
+            found = _UNITY_GUID.search(fh.read(4096))
+    except OSError:
+        return None
+    return found.group(1) if found else None
+
+
+def _unreal_package(path):
+    """Return the /Game/... name Unreal uses for an asset under a Content folder."""
+    folder, name = os.path.split(path.lower())
+    stem, ending = os.path.splitext(name)
+    parts = folder.split(os.sep)
+    if ending not in (".uasset", ".umap") or "content" not in parts:
+        return None
+    inner = len(parts) - 1 - parts[::-1].index("content")
+    return "/".join(["/game"] + parts[inner + 1:] + [stem])
+
+
+def _written_names(data, extensions, names):
+    """Yield (file name, folders written before it) for every known name in data."""
+    for match in extensions.finditer(data):
+        end = match.end()
+        piece = _PATH_STOP.split(data[max(0, end - 300):end])[-1]
+        text = piece.decode("utf-8", errors="ignore").replace(chr(92), "/").lower()
+        if "%" in text:
+            text = unquote(text)
+        *folders, last = text.split("/")
+        for start in [0] + [found.end() for found in _WORD_START.finditer(last)]:
+            if last[start:] in names:
+                yield last[start:], folders[-6:]
+                break
+
+
+def _pointed_at(referrer, folders, candidates):
+    """Pick which of the same-named files a mention means.
+
+    The best match of the written folders wins, then the file nearest to the
+    one that mentions it. A file does not count as using itself, and neither
+    does its own companion file (name.ext.import, name.ext.meta).
+    """
+    ref_folder, ref_name = os.path.split(referrer.lower())
+    here = ref_folder.split(os.sep)
+
+    def is_own(path):
+        folder, name = os.path.split(path.lower())
+        return folder == ref_folder and (ref_name == name or ref_name.startswith(name + "."))
+
+    best, winners = None, []
+    for path in candidates:
+        own = os.path.dirname(path.lower()).split(os.sep)
+        written = 0
+        for a, b in zip(reversed(own), reversed(folders)):
+            if a != b:
+                break
+            written += 1
+        near = 0
+        for a, b in zip(own, here):
+            if a != b:
+                break
+            near += 1
+        score = (written, near)
+        if best is None or score > best:
+            best, winners = score, [path]
+        elif score == best:
+            winners.append(path)
+    return [path for path in winners if not is_own(path)]
+
+
+def find_usage(roots, groups, progress=None, cancelled=None):
+    """Return {path: [files that mention it]} for the duplicate files in groups.
+
+    Reads every file under roots that could name other files (scenes, scripts,
+    project files, web pages, documents, engine assets) and looks for the
+    duplicates' file names, for Unity's asset ids from their .meta files, and
+    for the /Game/... names of Unreal assets.
+    """
+    progress = progress or (lambda text, fraction=None: None)
+    cancelled = cancelled or (lambda: False)
+    last_tick = [0.0]
+
+    def tick(text):
+        if cancelled():
+            raise Cancelled()
+        now = time.monotonic()
+        if now - last_tick[0] >= 0.1:
+            last_tick[0] = now
+            progress(text, None)
+
+    names = defaultdict(list)
+    packages = defaultdict(list)
+    guids = {}
+    endings = set()
+    set_of = {}
+    for number, group in enumerate(groups):
+        for f in group:
+            set_of[f.path] = number
+            name = os.path.basename(f.path).lower()
+            ending = os.path.splitext(name)[1]
+            if ending:
+                names[name].append(f.path)
+                endings.add(ending)
+            guid = _unity_guid(f.path)
+            if guid:
+                guids[guid] = f.path
+            package = _unreal_package(f.path)
+            if package:
+                packages[package].append(f.path)
+            tick("Smart search: listing the copies…")
+    if not names and not guids:
+        return {}, 0
+
+    ordered = sorted(endings, key=len, reverse=True) or [".\0"]
+    plain = re.compile(
+        b"(?:" + b"|".join(re.escape(e.encode("utf-8")) for e in ordered) + b")(?![A-Za-z0-9_])", re.IGNORECASE)
+    wide = re.compile(
+        b"|".join(re.escape(b"".join(bytes((c, 0)) for c in e.encode("ascii", "replace"))) for e in ordered),
+        re.IGNORECASE)
+
+    used = defaultdict(set)
+    seen = set()
+    read = 0
+
+    def note(referrer, folders, candidates):
+        # What a file says about its own identical copies is only its own name.
+        own_set = set_of.get(referrer)
+        for path in _pointed_at(referrer, folders, candidates):
+            if own_set is None or set_of.get(path) != own_set:
+                used[path].add(referrer)
+
+    stack = [os.path.abspath(root) for root in roots]
+    while stack:
+        folder = stack.pop()
+        key = os.path.normcase(folder)
+        if key in seen or key == os.path.normcase(bin_dir(folder)):
+            continue
+        seen.add(key)
+        try:
+            with os.scandir(folder) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        here = {entry.name.lower() for entry in entries}
+        skipped = set(CACHE_FOLDERS)
+        if "projectsettings" in here:
+            skipped |= UNITY_CACHE_FOLDERS
+        if any(name.endswith(".uproject") for name in here):
+            skipped |= UNREAL_CACHE_FOLDERS
+        for entry in entries:
+            try:
+                if _is_link(entry):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name.lower() not in skipped:
+                        stack.append(entry.path)
+                    continue
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+                if os.path.splitext(entry.name)[1].lower() in NOT_READ_FOR_REFERENCES:
+                    continue
+                st = entry.stat(follow_symlinks=False)
+                if st.st_size == 0 or getattr(st, "st_file_attributes", 0) & CLOUD_ONLY:
+                    continue
+                with open(entry.path, "rb") as fh:
+                    data = fh.read(REFERENCE_READ_LIMIT)
+            except OSError:
+                continue
+            read += 1
+            tick(f"Smart search: reading files that may use the copies…  {read:,} read")
+
+            texts = [data]
+            if wide.search(data):
+                # Names stored two bytes per letter, as some programs and engines do.
+                texts.append(_WIDE_ASCII.sub(rb"\1", data))
+            for text in texts:
+                for name, folders in _written_names(text, plain, names):
+                    note(entry.path, folders, names[name])
+            if packages:
+                for found in set(_UNREAL_PACKAGE.findall(data)):
+                    paths = packages.get(found.decode("utf-8", errors="ignore").lower())
+                    if paths:
+                        note(entry.path, [], paths)
+            if guids:
+                for guid in set(_UNITY_GUID.findall(data)):
+                    if guid in guids:
+                        note(entry.path, [], [guids[guid]])
+
+    return {path: sorted(users) for path, users in used.items()}, read
+
+
 SETTINGS_FILE = os.path.join(PROGRAM_DIR, "dupe_finder_settings.json")
 
 THEMES = {
@@ -384,7 +602,7 @@ THEMES = {
         "button": "#f4f5f9", "button_hover": "#e8ebf3", "button_press": "#dadeea",
         "select": "#dde3fb", "select_text": "#1b1e28",
         "group": "#eef1f8", "delete_bg": "#fdeceb", "delete_fg": "#b3261e", "original_fg": "#1a7f37",
-        "preview": "#eef0f5", "scroll": "#c9cedb",
+        "preview": "#eef0f5", "scroll": "#c9cedb", "used_fg": "#3549c9",
     },
     "dark": {
         "bg": "#14161b", "surface": "#1d2027", "surface2": "#252932", "border": "#333846",
@@ -394,7 +612,7 @@ THEMES = {
         "button": "#2a2e39", "button_hover": "#343947", "button_press": "#3f4556",
         "select": "#333f80", "select_text": "#ffffff",
         "group": "#262a34", "delete_bg": "#3a2023", "delete_fg": "#ff9388", "original_fg": "#72d391",
-        "preview": "#262a33", "scroll": "#454b5c",
+        "preview": "#262a33", "scroll": "#454b5c", "used_fg": "#a3b0ff",
     },
 }
 
@@ -404,7 +622,7 @@ ICONS = {name: chr(code) for name, code in {
     "folder": 0xE8B7, "add": 0xE710, "remove": 0xE711, "search": 0xE721, "stop": 0xE71A,
     "check": 0xE73E, "clear": 0xE7A7, "star": 0xE734, "toggle": 0xE73A, "open": 0xE8A7,
     "reveal": 0xE838, "bin": 0xE81C, "delete": 0xE74D, "restore": 0xE7A7, "warning": 0xE7BA,
-    "sun": 0xE706, "moon": 0xE708, "expand": 0xE70D, "collapse": 0xE70E,
+    "sun": 0xE706, "moon": 0xE708, "expand": 0xE70D, "collapse": 0xE70E, "box": 0xE739,
 }.items()}
 
 
@@ -418,22 +636,19 @@ def windows_prefers_dark():
         return False
 
 
-def load_theme():
-    """Return the theme picked last time, or the one Windows is set to."""
+def load_settings():
     try:
         with open(SETTINGS_FILE, encoding="utf-8") as fh:
-            theme = json.load(fh).get("theme")
-        if theme in THEMES:
-            return theme
-    except (OSError, ValueError, AttributeError):
-        pass
-    return "dark" if windows_prefers_dark() else "light"
+            settings = json.load(fh)
+        return settings if isinstance(settings, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
-def save_theme(theme):
+def save_settings(settings):
     try:
         with open(SETTINGS_FILE, "w", encoding="utf-8") as fh:
-            json.dump({"theme": theme}, fh)
+            json.dump(settings, fh)
     except OSError:
         pass
 
@@ -500,6 +715,9 @@ class Button(tk.Frame):
         border = c["border"]
         if not self.enabled:
             bg, fg = c["button"], c["disabled"]
+        elif self.kind == "outline":
+            bg = c["button_hover"] if self.hover or self.pressed else c["surface"]
+            fg = border = c["accent"]
         elif self.kind in ("primary", "danger"):
             base = "accent" if self.kind == "primary" else "danger"
             bg = border = c[base + "_hover"] if self.hover or self.pressed else c[base]
@@ -553,11 +771,16 @@ class App:
         self.files = {}
         self.marked = set()
         self.shown = {}
+        self.used = {}
         self.skipped = []
         self.result = None
         self.preview_image = None
 
-        self.theme = load_theme()
+        self.settings = load_settings()
+        self.theme = self.settings.get("theme")
+        if self.theme not in THEMES:
+            self.theme = "dark" if windows_prefers_dark() else "light"
+        self.smart = bool(self.settings.get("smart"))
         self.colors = THEMES[self.theme]
         self.themed = []
         self.buttons = []
@@ -610,7 +833,8 @@ class App:
 
     def _toggle_theme(self):
         self.theme = "light" if self.theme == "dark" else "dark"
-        save_theme(self.theme)
+        self.settings["theme"] = self.theme
+        save_settings(self.settings)
         self._apply_theme()
 
     def _apply_theme(self):
@@ -652,6 +876,7 @@ class App:
         self.tree.tag_configure("group", background=c["group"], foreground=c["text"], font=self.bold_font)
         self.tree.tag_configure("delete", foreground=c["delete_fg"], background=c["delete_bg"])
         self.tree.tag_configure("original", foreground=c["original_fg"])
+        self.tree.tag_configure("used", foreground=c["used_fg"])
         self.windows = [window for window in self.windows if window.winfo_exists()]
         for window in self.windows:
             set_title_bar(window, dark)
@@ -671,8 +896,14 @@ class App:
         self.theme_btn = Button(header, self, command=self._toggle_theme)
         self.theme_btn.pack(side="right")
 
-        card, _ = self.card(root, 1, "Folders to check")
+        card, head = self.card(root, 1, "Folders to check")
         card.pack(fill="x", padx=16, pady=6)
+        self.smart_btn = Button(head, self, "Smart search", "toggle" if self.smart else "box",
+                                self._toggle_smart, kind="primary" if self.smart else "outline")
+        self.smart_btn.pack(side="right")
+        self.label(head, fg="muted", font=self.small_font,
+                   text="Also finds which copies your projects use, and keeps those. Slower.").pack(
+                       side="right", padx=(0, 10))
         row = self.frame(card)
         row.pack(fill="x", padx=16, pady=(0, 8))
         self.path_var = tk.StringVar()
@@ -779,9 +1010,9 @@ class App:
         self.tree.heading("folder", text="Folder", anchor="w")
         self.tree.heading("modified", text="Modified", anchor="w")
         self.tree.heading("created", text="Created", anchor="w")
-        self.tree.column("#0", width=300, stretch=False)
-        self.tree.column("decision", width=250, stretch=False)
-        self.tree.column("folder", width=350)
+        self.tree.column("#0", width=290, stretch=False)
+        self.tree.column("decision", width=310, stretch=False)
+        self.tree.column("folder", width=310)
         self.tree.column("modified", width=124, stretch=False)
         self.tree.column("created", width=124, stretch=False)
         scroll = ttk.Scrollbar(holder, orient="vertical", command=self.tree.yview)
@@ -794,7 +1025,7 @@ class App:
 
     def _set_busy(self, busy):
         self.busy = busy
-        for button in (self.scan_btn, self.remove_btn, self.bin_btn, *self.review_buttons):
+        for button in (self.scan_btn, self.remove_btn, self.bin_btn, self.smart_btn, *self.review_buttons):
             button.set_enabled(not busy)
         self.stop_btn.set_enabled(busy)
         if not busy:
@@ -838,6 +1069,14 @@ class App:
 
     # ------------------------------------------------------------------ scan
 
+    def _toggle_smart(self):
+        self.smart = not self.smart
+        self.smart_btn.kind = "primary" if self.smart else "outline"
+        self.smart_btn.set(icon="toggle" if self.smart else "box")
+        self.smart_btn.restyle()
+        self.settings["smart"] = self.smart
+        save_settings(self.settings)
+
     def _start_scan(self):
         if self.busy or not self._add_folder():
             return
@@ -848,15 +1087,21 @@ class App:
         self._clear_results()
         self.cancel.clear()
         self._set_busy(True)
-        threading.Thread(target=self._scan_worker, args=(roots,), daemon=True).start()
+        threading.Thread(target=self._scan_worker, args=(roots, self.smart), daemon=True).start()
 
-    def _scan_worker(self, roots):
+    def _scan_worker(self, roots, smart):
         try:
-            result = find_duplicates(
-                roots,
-                progress=lambda text, fraction=None: self.messages.put(("progress", text, fraction)),
-                cancelled=self.cancel.is_set,
-            )
+            report = lambda text, fraction=None: self.messages.put(("progress", text, fraction))
+            result = find_duplicates(roots, progress=report, cancelled=self.cancel.is_set)
+            result.used, result.files_read = {}, None
+            if smart and result.groups:
+                started = time.monotonic()
+                result.used, result.files_read = find_usage(
+                    roots, result.groups, progress=report, cancelled=self.cancel.is_set)
+                result.seconds += time.monotonic() - started
+                # A copy that something uses is the one to keep, so it leads its set.
+                for group in result.groups:
+                    group.sort(key=lambda f: (f.path not in result.used, original_rank(f)))
             self.messages.put(("scanned", result))
         except Cancelled:
             self.messages.put(("stopped", "Scan stopped."))
@@ -887,6 +1132,7 @@ class App:
         self.files.clear()
         self.marked.clear()
         self.shown.clear()
+        self.used = {}
         self.skipped = []
         self.result = None
         self.summary_var.set("")
@@ -896,6 +1142,7 @@ class App:
     def _show_result(self, result):
         self.result = result
         self.skipped = result.skipped
+        self.used = getattr(result, "used", None) or {}
         expand = len(result.groups) <= AUTO_EXPAND_SETS
         for group in result.groups:
             group_id = self.tree.insert("", "end", open=expand, tags=("group",))
@@ -910,6 +1157,9 @@ class App:
             self.skipped_btn.pack(side="right", padx=(0, 8))
         self._set_busy(False)
         note = f", {result.empty_files:,} empty files ignored" if result.empty_files else ""
+        if getattr(result, "files_read", None) is not None:
+            note += (f". Smart search read {result.files_read:,} files and found "
+                     f"{len(self.used):,} copies in use")
         self.status_var.set(
             f"Checked {result.total_files:,} files in {result.seconds:.1f} s{note}."
             if result.groups else
@@ -942,6 +1192,9 @@ class App:
         if len(folders) > 1:
             folder += f"   (+{len(folders) - 1} more folder{'s' if len(folders) > 2 else ''})"
         count = f"{len(children)} files  ·  {format_size(original.size)} each"
+        in_use = sum(1 for f in files if f.path in self.used)
+        if in_use:
+            count += f"  ·  {in_use} in use"
         if marked:
             count += f"  ·  {marked} marked"
         self.tree.item(group_id, text=name, values=(count, folder, format_time(original.modified), ""))
@@ -951,7 +1204,9 @@ class App:
             if self.shown.get(iid) == state:
                 continue
             self.shown[iid] = state
-            if state[0]:
+            if self.files[iid].path in self.used:
+                decision, tags = ("Delete  ·  in use!", ("delete",)) if state[0] else ("Keep  ·  in use", ("used",))
+            elif state[0]:
                 decision, tags = "Delete", ("delete",)
             elif state[1]:
                 decision, tags = "Keep  ·  likely original", ("original",)
@@ -1000,7 +1255,7 @@ class App:
             if any(iid in self.marked for iid in children):
                 self.marked.difference_update(children)
             else:
-                self.marked.update(children[1:])
+                self.marked.update(self._spare_copies(children))
             touched.add(group_id)
         for iid in selection:
             if iid not in self.files:
@@ -1018,6 +1273,10 @@ class App:
         self._refresh_all(touched)
         if refused:
             self.status_var.set("One file of every set has to stay, so the last one was not marked.")
+
+    def _spare_copies(self, children):
+        """The rows of a set that marking the whole set takes: not the first, and nothing in use."""
+        return [iid for iid in children[1:] if self.files[iid].path not in self.used]
 
     def _on_space(self, event):
         self._toggle_selected()
@@ -1045,7 +1304,7 @@ class App:
     def _mark_all_copies(self):
         self.marked.clear()
         for group_id in self.tree.get_children():
-            self.marked.update(self.tree.get_children(group_id)[1:])
+            self.marked.update(self._spare_copies(self.tree.get_children(group_id)))
         self._refresh_all()
 
     def _clear_marks(self):
@@ -1083,8 +1342,13 @@ class App:
     def _describe(self, iid):
         f = self.files[iid]
         state = "marked for deletion" if iid in self.marked else "stays"
-        return (f"{format_size(f.size)}  ·  {state}\n"
+        text = (f"{format_size(f.size)}  ·  {state}\n"
                 f"Modified {format_time(f.modified)}  ·  Created {format_time(f.created)}")
+        users = self.used.get(f.path)
+        if users:
+            more = f"  (+{len(users) - 1} more)" if len(users) > 1 else ""
+            text += f"\nUsed by {os.sep.join(users[0].split(os.sep)[-2:])}{more}"
+        return text
 
     def _show_compare(self, left, right):
         if left is None:
@@ -1155,9 +1419,12 @@ class App:
                 continue
             jobs.extend((iid, self.files[iid].path, keepers) for iid in children if iid in self.marked)
         size = sum(self.files[iid].size for iid, _, _ in jobs)
+        in_use = sum(1 for _, path, _ in jobs if path in self.used)
+        warning = (f"WARNING: {in_use:,} of them are used by other files. "
+                   "Whatever uses them will no longer find them.\n\n" if in_use else "")
         if not messagebox.askyesno(
             "Delete marked files",
-            f"Delete {len(jobs):,} marked files ({format_size(size)})?\n\n"
+            f"Delete {len(jobs):,} marked files ({format_size(size)})?\n\n{warning}"
             "Each one is compared byte by byte with a file that stays, right before it is moved. "
             "A file that no longer matches is left alone.\n\n"
             f"They go to the \"{BIN_NAME}\" folder on their own drive. "
