@@ -50,6 +50,9 @@ TK_IMAGES = {".png", ".gif"}
 
 BIN_NAME = "Dupe Finder Bin"
 
+# Kept at the top of every deletion folder in the bin: which file stayed for each deleted one.
+KEPT_LIST = "Kept originals.tsv"
+
 # Folders a program keeps for itself. Their files often match byte for byte
 # across projects, and removing one breaks the project, so they are not scanned.
 NEVER_SCANNED = {
@@ -320,19 +323,43 @@ def bin_dir(path):
     return os.path.join(_drive_root(path), BIN_NAME)
 
 
-def move_to_bin(path, batch):
-    """Move a file into its drive's bin, keeping its folder path below batch."""
+def move_to_bin(path, batch, kept=None):
+    """Move a file into its drive's bin, keeping its folder path below batch.
+
+    kept is the identical file that stays; it is written down next to the
+    deleted file so the two can be compared again later.
+    """
     path = os.path.abspath(path)
-    inside_drive = os.path.splitdrive(path)[1].lstrip("\\/")
-    target = os.path.join(bin_dir(path), batch, inside_drive)
+    inside_drive = os.path.splitdrive(path)[1].lstrip(os.sep + "/")
+    batch_dir = os.path.join(bin_dir(path), batch)
+    target = os.path.join(batch_dir, inside_drive)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     os.rename(path, target)
+    if kept:
+        try:
+            with open(os.path.join(batch_dir, KEPT_LIST), "a", encoding="utf-8") as fh:
+                fh.write(f"{inside_drive}\t{kept}\n")
+        except OSError:
+            pass
     return target
+
+
+def _kept_list(batch_dir):
+    kept = {}
+    try:
+        with open(os.path.join(batch_dir, KEPT_LIST), encoding="utf-8") as fh:
+            for line in fh:
+                stored, _, original = line.rstrip("\n").partition("\t")
+                if original:
+                    kept[stored.lower()] = original
+    except OSError:
+        pass
+    return kept
 
 
 def bin_items(extra_paths=()):
     """List every file in the bins of all drives, oldest deletion first."""
-    letters = [f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+    letters = [f"{c}:{os.sep}" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
     drives = set(getattr(os, "listdrives", lambda: letters)())
     drives.update(_drive_root(path) for path in extra_paths)
     items = []
@@ -344,31 +371,43 @@ def bin_items(extra_paths=()):
             continue
         for batch in batches:
             batch_dir = os.path.join(bin_root, batch)
+            kept = _kept_list(batch_dir)
             for folder, _, names in os.walk(batch_dir):
                 for name in sorted(names):
+                    if folder == batch_dir and name == KEPT_LIST:
+                        continue
                     stored = os.path.join(folder, name)
                     try:
                         size = os.path.getsize(stored)
                     except OSError:
                         continue
+                    inside_drive = os.path.relpath(stored, batch_dir)
                     items.append(SimpleNamespace(
                         stored=stored,
-                        original=os.path.join(drive, os.path.relpath(stored, batch_dir)),
+                        original=os.path.join(drive, inside_drive),
                         batch=batch,
                         size=size,
+                        kept=kept.get(inside_drive.lower()),
                     ))
     return items
 
 
 def _remove_empty_bin_folders(item):
-    stop = os.path.normcase(bin_dir(item.stored))
+    bin_root = bin_dir(item.stored)
+    batch_dir = os.path.normcase(os.path.join(bin_root, item.batch))
     folder = os.path.dirname(item.stored)
-    while os.path.normcase(folder).startswith(stop):
+    while os.path.normcase(folder).startswith(batch_dir):
         try:
+            if os.path.normcase(folder) == batch_dir and os.listdir(folder) == [KEPT_LIST]:
+                os.remove(os.path.join(folder, KEPT_LIST))
             os.rmdir(folder)
         except OSError:
-            break
+            return
         folder = os.path.dirname(folder)
+    try:
+        os.rmdir(bin_root)
+    except OSError:
+        pass
 
 
 def restore_from_bin(item):
@@ -842,6 +881,64 @@ class App:
             self.label(head, fg="muted", font=self.small_font, text=hint).pack(side="left", padx=(12, 0), pady=(2, 0))
         return outer, head
 
+    def compare_side(self, parent, role, rows):
+        """Build one panel of a comparison: stripe, preview, label, name, facts and buttons."""
+        panel = self.frame(parent, bg="surface2")
+        stripe = self.paint(tk.Frame(panel, width=6), bg="border")
+        stripe.pack(side="left", fill="y")
+        picture = self.paint(
+            tk.Label(panel, image=self.blank, compound="center", height=self.PREVIEW[1],
+                     width=self.PREVIEW[0], justify="left", font=("Consolas", 8),
+                     wraplength=self.PREVIEW[0] - 12),
+            bg="preview", fg="muted")
+        picture.pack(side="left", padx=(10, 0), pady=10)
+        info = self.frame(panel, bg="surface2")
+        info.pack(side="left", fill="both", expand=True, padx=12, pady=10)
+        top = self.frame(info, bg="surface2")
+        top.pack(fill="x")
+        self.label(top, bg="surface2", fg="muted", font=self.small_bold, text=role).pack(side="left")
+        chip = self.label(top, bg="surface2", fg="muted", font=self.small_bold, padx=9, pady=2)
+        chip.pack(side="right")
+        name = self.label(info, bg="surface2", font=self.bold_font, anchor="w", justify="left")
+        name.pack(fill="x", pady=(5, 3))
+        facts = self.frame(info, bg="surface2")
+        facts.pack(fill="x")
+        facts.columnconfigure(1, weight=1)
+        values = {}
+        for line, (key, caption) in enumerate(rows):
+            self.label(facts, bg="surface2", fg="muted", font=self.small_font, text=caption,
+                       anchor="w").grid(row=line, column=0, sticky="nw", padx=(0, 12))
+            values[key] = self.label(facts, bg="surface2", font=self.small_font, anchor="w", justify="left")
+            values[key].grid(row=line, column=1, sticky="we")
+        wrapped = [name, *values.values()]
+        info.bind("<Configure>", lambda e, labels=wrapped: [
+            label.configure(wraplength=max(e.width - (0 if label is labels[0] else 96), 80)) for label in labels])
+        buttons = self.frame(info, bg="surface2")
+        buttons.pack(side="bottom", anchor="w", pady=(10, 0))
+        side = SimpleNamespace(panel=panel, stripe=stripe, picture=picture, chip=chip, name=name,
+                               values=values, path=None, image=None)
+        Button(buttons, self, "Open file", "open", lambda: self._open(side.path)).pack(side="left")
+        Button(buttons, self, "Show in folder", "reveal", lambda: self._reveal(side.path)).pack(side="left", padx=(8, 0))
+        return side
+
+    def fill_side(self, side, status, name, facts, colours, path, preview=None):
+        """Show one file in a panel. colours names the palette colour of the name and of each fact."""
+        words, chip_bg, chip_fg, stripe = status
+        side.chip.configure(text=words)
+        self.paint(side.chip, bg=chip_bg, fg=chip_fg)
+        self.paint(side.stripe, bg=stripe)
+        side.image, text = preview if preview is not None else (None, "")
+        side.picture.configure(image=side.image or self.blank, text=text)
+        side.name.configure(text=name)
+        self.paint(side.name, fg=colours.get("name", "text"))
+        for key, value in side.values.items():
+            value.configure(text=facts.get(key, ""))
+            self.paint(value, fg=colours.get(key, "text"))
+        side.path = path
+
+    def clear_side(self, side):
+        self.fill_side(side, ("", "surface2", "muted", "border"), "", {}, {}, None)
+
     def add_window(self, window):
         self.windows.append(window)
         self.paint(window, bg="bg")
@@ -989,45 +1086,10 @@ class App:
         body.columnconfigure(0, weight=1, uniform="side")
         body.columnconfigure(1, weight=1, uniform="side")
         self.sides = []
+        rows = (("folder", "Folder"), ("modified", "Last changed"), ("created", "Created here"), ("used", "Used by"))
         for column, role in ((0, "YOU SELECTED"), (1, "COMPARED WITH")):
-            panel = self.frame(body, bg="surface2")
-            panel.grid(row=0, column=column, sticky="nsew", padx=(0, 8) if column == 0 else (8, 0))
-            stripe = self.paint(tk.Frame(panel, width=6), bg="border")
-            stripe.pack(side="left", fill="y")
-            picture = self.paint(
-                tk.Label(panel, image=self.blank, compound="center", height=self.PREVIEW[1],
-                         width=self.PREVIEW[0], justify="left", font=("Consolas", 8),
-                         wraplength=self.PREVIEW[0] - 12),
-                bg="preview", fg="muted")
-            picture.pack(side="left", padx=(10, 0), pady=10)
-            info = self.frame(panel, bg="surface2")
-            info.pack(side="left", fill="both", expand=True, padx=12, pady=10)
-            top = self.frame(info, bg="surface2")
-            top.pack(fill="x")
-            self.label(top, bg="surface2", fg="muted", font=self.small_bold, text=role).pack(side="left")
-            chip = self.label(top, bg="surface2", fg="muted", font=self.small_bold, padx=9, pady=2)
-            chip.pack(side="right")
-            name = self.label(info, bg="surface2", font=self.bold_font, anchor="w", justify="left")
-            name.pack(fill="x", pady=(5, 3))
-            facts = self.frame(info, bg="surface2")
-            facts.pack(fill="x")
-            facts.columnconfigure(1, weight=1)
-            values = {}
-            rows = (("folder", "Folder"), ("modified", "Last changed"), ("created", "Created here"), ("used", "Used by"))
-            for line, (key, caption) in enumerate(rows):
-                self.label(facts, bg="surface2", fg="muted", font=self.small_font, text=caption,
-                           anchor="w").grid(row=line, column=0, sticky="nw", padx=(0, 12))
-                values[key] = self.label(facts, bg="surface2", font=self.small_font, anchor="w", justify="left")
-                values[key].grid(row=line, column=1, sticky="we")
-            wrapped = [name, *values.values()]
-            info.bind("<Configure>", lambda e, labels=wrapped: [
-                label.configure(wraplength=max(e.width - (0 if label is labels[0] else 96), 80)) for label in labels])
-            buttons = self.frame(info, bg="surface2")
-            buttons.pack(side="bottom", anchor="w", pady=(10, 0))
-            side = SimpleNamespace(stripe=stripe, picture=picture, chip=chip, name=name, values=values, path=None)
-            Button(buttons, self, "Open file", "open", lambda s=side: self._open(s.path)).pack(side="left")
-            Button(buttons, self, "Show in folder", "reveal",
-                   lambda s=side: self._reveal(s.path)).pack(side="left", padx=(8, 0))
+            side = self.compare_side(body, role, rows)
+            side.panel.grid(row=0, column=column, sticky="nsew", padx=(0, 8) if column == 0 else (8, 0))
             self.sides.append(side)
         self._show_compare(None, None)
 
@@ -1427,18 +1489,10 @@ class App:
             self.verdict.configure(text="Click a file in Review to see it next to its identical twin.")
             self.paint(self.verdict, fg="muted")
             for side in self.sides:
-                side.picture.configure(image=self.blank, text="")
-                side.name.configure(text="")
-                side.chip.configure(text="")
-                self.paint(side.chip, bg="surface2", fg="muted")
-                self.paint(side.stripe, bg="border")
-                for value in side.values.values():
-                    value.configure(text="")
-                side.path = None
+                self.clear_side(side)
             return
         pair = [self.files[left], self.files[right]]
-        image, text = self._preview(pair[0].path)
-        self.preview_image = image
+        preview = self._preview(pair[0].path)
         facts = [{
             "name": os.path.basename(f.path),
             "folder": os.path.dirname(f.path),
@@ -1451,23 +1505,14 @@ class App:
             text=f"Identical: every byte matches ({format_size(pair[0].size)} each).   "
                  f"They differ only in {', '.join(words[key] for key in differs)}, shown in orange.")
         self.paint(self.verdict, fg="original_fg")
+        first_created = min(f.created for f in pair)
         for side, iid, f, fact in zip(self.sides, (left, right), pair, facts):
-            status, chip_bg, chip_fg, stripe = self._status(iid)
-            side.chip.configure(text=status)
-            self.paint(side.chip, bg=chip_bg, fg=chip_fg)
-            self.paint(side.stripe, bg=stripe)
-            side.picture.configure(image=image or self.blank, text=text)
-            side.name.configure(text=fact["name"])
-            self.paint(side.name, fg="diff_fg" if "name" in differs else "text")
-            for key in ("folder", "modified", "created"):
-                shown = fact[key]
-                if key == "created" and f.created - min(other.created for other in pair) > 60:
-                    shown += "   (the later one, as copies are)"
-                side.values[key].configure(text=shown)
-                self.paint(side.values[key], fg="diff_fg" if key in differs else "text")
-            side.values["used"].configure(text=self._used_by(f))
-            self.paint(side.values["used"], fg="used_fg" if f.path in self.used else "muted")
-            side.path = f.path
+            colours = {key: "diff_fg" for key in differs}
+            colours["used"] = "used_fg" if f.path in self.used else "muted"
+            if f.created - first_created > 60:
+                fact["created"] += "   (the later one, as copies are)"
+            fact["used"] = self._used_by(f)
+            self.fill_side(side, self._status(iid), fact["name"], fact, colours, f.path, preview)
 
     def _preview(self, path):
         """Return (image, text) for the preview boxes; one of them is empty."""
@@ -1544,7 +1589,7 @@ class App:
             self.messages.put(("progress", f"Checking and moving {index + 1:,} of {len(jobs):,}…", index / len(jobs)))
             try:
                 keeper = verified_keeper(path, keepers)
-                move_to_bin(path, batch)
+                move_to_bin(path, batch, keeper)
                 moved.append(iid)
                 with open(LOG_FILE, "a", encoding="utf-8") as log:
                     log.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}\tdeleted\t{path}\tkept\t{keeper}\n")
@@ -1597,14 +1642,17 @@ class App:
 
 
 class BinWindow:
-    """Lists the files in the bin and puts them back or sends them on."""
+    """Lists the files in the bin, compares each with the file that was kept, and puts them back or sends them on."""
 
     def __init__(self, app):
         self.app = app
         self.items = {}
+        self.checks = queue.Queue()
+        self.shown = 0
         window = self.window = tk.Toplevel(app.root)
         window.title("Deleted files")
-        window.geometry("1080x540")
+        window.geometry(f"1200x{min(800, window.winfo_screenheight() - 140)}")
+        window.minsize(960, 620)
         window.transient(app.root)
         app.add_window(window)
 
@@ -1621,6 +1669,24 @@ class BinWindow:
         self.info_var = tk.StringVar()
         app.label(window, bg="bg", fg="muted", textvariable=self.info_var).pack(
             side="bottom", anchor="w", padx=16, pady=(8, 14))
+
+        compare = app.paint(tk.Frame(window, highlightthickness=1), bg="surface",
+                            highlightbackground="border", highlightcolor="border")
+        compare.pack(side="bottom", fill="x", padx=16, pady=(10, 0))
+        self.verdict = app.label(compare, fg="muted", anchor="w", justify="left")
+        self.verdict.pack(fill="x", padx=14, pady=(10, 8))
+        body = app.frame(compare)
+        body.pack(fill="x", padx=14, pady=(0, 12))
+        body.columnconfigure(0, weight=1, uniform="side")
+        body.columnconfigure(1, weight=1, uniform="side")
+        self.sides = [
+            app.compare_side(body, "DELETED FILE", (("folder", "Was in"), ("modified", "Last changed"),
+                                                    ("created", "Created here"), ("deleted", "Deleted"))),
+            app.compare_side(body, "THE FILE THAT WAS KEPT", (("folder", "Folder"), ("modified", "Last changed"),
+                                                              ("created", "Created here"))),
+        ]
+        self.sides[0].panel.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        self.sides[1].panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
         holder = app.paint(tk.Frame(window, highlightthickness=1), bg="surface",
                            highlightbackground="border", highlightcolor="border")
@@ -1639,7 +1705,9 @@ class BinWindow:
         scroll.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<Double-1>", lambda e: self.app._open(self._selected_path()))
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._show_selected())
         self._reload()
+        self._poll()
 
     def _reload(self, note=""):
         self.tree.delete(*self.tree.get_children())
@@ -1653,6 +1721,93 @@ class BinWindow:
                    "or send them to the Windows Recycle Bin." if self.items else "Nothing here.")
         self.info_var.set(f"{note}  {summary}".strip())
         self.app._update_bin_button()
+        self._show_selected()
+
+    # --------------------------------------------------------------- compare
+
+    def _say(self, text, colour):
+        self.verdict.configure(text=text)
+        self.app.paint(self.verdict, fg=colour)
+
+    def _show_selected(self):
+        """Show the selected deleted file next to the file that was kept in its place."""
+        app = self.app
+        self.shown += 1
+        selection = self.tree.selection()
+        item = self.items.get(selection[0]) if selection else None
+        if item is None:
+            self._say("Click a deleted file to see it next to the file that was kept, before you remove it for good.",
+                      "muted")
+            for side in self.sides:
+                app.clear_side(side)
+            return
+
+        def facts_of(path, folder):
+            try:
+                st = os.stat(path)
+            except OSError:
+                return {"folder": folder}
+            return {"folder": folder, "modified": format_time(st.st_mtime),
+                    "created": format_time(getattr(st, "st_birthtime", st.st_ctime))}
+
+        deleted = facts_of(item.stored, os.path.dirname(item.original))
+        deleted["deleted"] = item.batch.replace(".", ":")
+        deleted_name = os.path.basename(item.original)
+        status = ("Deleted  ·  in the bin", "delete_bg", "delete_fg", "danger")
+        if not item.kept:
+            app.fill_side(self.sides[0], status, deleted_name, deleted, {}, item.stored, app._preview(item.stored))
+            app.clear_side(self.sides[1])
+            self._say("Which file was kept is not written down for this one: it was deleted with an older version "
+                      "of Dupe Finder. Open it to check before you remove it.", "diff_fg")
+            return
+        kept_name, kept_folder = os.path.basename(item.kept), os.path.dirname(item.kept)
+        if not os.path.isfile(item.kept):
+            app.fill_side(self.sides[0], status, deleted_name, deleted, {}, item.stored, app._preview(item.stored))
+            app.fill_side(self.sides[1], ("Missing", "delete_bg", "delete_fg", "danger"), kept_name,
+                          {"folder": kept_folder}, {"name": "delete_fg", "folder": "delete_fg"}, None,
+                          (None, "This file is no longer there."))
+            self._say("WARNING: the file that was kept is gone. The deleted file may be the only copy left. "
+                      "Restore it instead of removing it.", "delete_fg")
+            return
+        kept = facts_of(item.kept, kept_folder)
+        differs = [key for key in ("folder", "modified", "created") if deleted.get(key) != kept.get(key)]
+        colours = {key: "diff_fg" for key in differs}
+        if deleted_name != kept_name:
+            colours["name"] = "diff_fg"
+        app.fill_side(self.sides[0], status, deleted_name, deleted, colours, item.stored, app._preview(item.stored))
+        app.fill_side(self.sides[1], ("Kept  ·  still there", "keep_bg", "original_fg", "original_fg"), kept_name,
+                      kept, colours, item.kept, app._preview(item.kept))
+        self._say("Checking that the two still match byte for byte…", "muted")
+        threading.Thread(target=self._check, args=(self.shown, item.stored, item.kept), daemon=True).start()
+
+    def _check(self, number, stored, kept):
+        try:
+            same = os.path.getsize(stored) == os.path.getsize(kept) and same_content(stored, kept)
+        except OSError as err:
+            same = _reason(err)
+        self.checks.put((number, same))
+
+    def _poll(self):
+        if not self.window.winfo_exists():
+            return
+        try:
+            while True:
+                number, same = self.checks.get_nowait()
+                if number != self.shown:
+                    continue
+                if same is True:
+                    self._say("Identical: every byte still matches. The deleted file is a true copy of the kept one, "
+                              "so removing it loses nothing.   Differences are shown in orange.", "original_fg")
+                elif same is False:
+                    self._say("WARNING: they no longer match. The kept file has changed since the deletion. "
+                              "Restore the deleted file if you still need what was in it.", "delete_fg")
+                else:
+                    self._say(f"Could not compare them: {same}", "diff_fg")
+        except queue.Empty:
+            pass
+        self.window.after(120, self._poll)
+
+    # --------------------------------------------------------------- actions
 
     def _selected_path(self):
         selection = self.tree.selection()

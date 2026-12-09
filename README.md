@@ -105,16 +105,20 @@ What it cannot know:
 
 ## The bin
 
-![The Deleted files window listing seven deleted copies with their original folders, sizes and deletion times](docs/screenshot-bin.png)
+![The Deleted files window: a deleted photo selected, shown next to the file that was kept, with the note that every byte still matches](docs/screenshot-bin.png)
 
 Deleted files go to a folder called `Dupe Finder Bin` at the top of the drive they were on, so deleting is
 instant even for large files. Press **Deleted files** to see them.
 
+- **Click a deleted file** to see it next to the file that was kept in its place. Dupe Finder compares the two again,
+  byte by byte, and tells you whether they still match. If the kept file has changed or is gone, it warns you, so you
+  never remove the last good copy by mistake.
 - **Restore selected / Restore all** puts files back exactly where they were.
 - **Send selected to Windows Recycle Bin** removes them from the bin. They free disk space once you empty the Windows Recycle Bin.
 
 Inside the bin, each file keeps its full folder path under a folder named after the time it was deleted
 (`D:\Dupe Finder Bin\2026-12-09 02.30.57\Downloads\Thesis final (1).pdf`), so you can also put files back by hand in Explorer.
+A small list in each of those folders, `Kept originals.tsv`, records which file stayed for each deleted one.
 Every deletion is also written to `deleted_files_log.txt` next to the program, with the file that was kept.
 The theme you picked and the Smart search tick are kept in `dupe_finder_settings.json` in the same place.
 
