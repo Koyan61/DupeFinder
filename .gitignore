@@ -4,3 +4,4 @@ dist/
 *.spec
 deleted_files_log.txt
 .claude/
+dupe_finder_settings.json

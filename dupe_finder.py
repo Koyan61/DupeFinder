@@ -14,6 +14,7 @@ They can be put back from the Deleted files window, or by hand in Explorer.
 
 import ctypes
 import hashlib
+import json
 import math
 import os
 import queue
@@ -369,113 +370,396 @@ def discard_from_bin(item):
     _remove_empty_bin_folders(item)
 
 
+SETTINGS_FILE = os.path.join(PROGRAM_DIR, "dupe_finder_settings.json")
+
+THEMES = {
+    "light": {
+        "bg": "#f0f2f7", "surface": "#ffffff", "surface2": "#f6f7fb", "border": "#d9dde8",
+        "text": "#1b1e28", "muted": "#687083", "disabled": "#a9afbd",
+        "accent": "#4f63e0", "accent_hover": "#3f52c9", "accent_text": "#ffffff",
+        "danger": "#d9412f", "danger_hover": "#c03525",
+        "button": "#f4f5f9", "button_hover": "#e8ebf3", "button_press": "#dadeea",
+        "select": "#dde3fb", "select_text": "#1b1e28",
+        "group": "#eef1f8", "delete_bg": "#fdeceb", "delete_fg": "#b3261e", "original_fg": "#1a7f37",
+        "preview": "#eef0f5", "scroll": "#c9cedb",
+    },
+    "dark": {
+        "bg": "#14161b", "surface": "#1d2027", "surface2": "#252932", "border": "#333846",
+        "text": "#e8eaf0", "muted": "#9aa2b3", "disabled": "#5b6272",
+        "accent": "#6679f2", "accent_hover": "#7d8df5", "accent_text": "#ffffff",
+        "danger": "#e0503f", "danger_hover": "#e86a5b",
+        "button": "#2a2e39", "button_hover": "#343947", "button_press": "#3f4556",
+        "select": "#333f80", "select_text": "#ffffff",
+        "group": "#262a34", "delete_bg": "#3a2023", "delete_fg": "#ff9388", "original_fg": "#72d391",
+        "preview": "#262a33", "scroll": "#454b5c",
+    },
+}
+
+# Glyphs of the icon font that ships with Windows.
+ICON_FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+ICONS = {name: chr(code) for name, code in {
+    "folder": 0xE8B7, "add": 0xE710, "remove": 0xE711, "search": 0xE721, "stop": 0xE71A,
+    "check": 0xE73E, "clear": 0xE7A7, "star": 0xE734, "toggle": 0xE73A, "open": 0xE8A7,
+    "reveal": 0xE838, "bin": 0xE81C, "delete": 0xE74D, "restore": 0xE7A7, "warning": 0xE7BA,
+    "sun": 0xE706, "moon": 0xE708,
+}.items()}
+
+
+def windows_prefers_dark():
+    try:
+        import winreg
+        key_path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+    except (ImportError, OSError):
+        return False
+
+
+def load_theme():
+    """Return the theme picked last time, or the one Windows is set to."""
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as fh:
+            theme = json.load(fh).get("theme")
+        if theme in THEMES:
+            return theme
+    except (OSError, ValueError, AttributeError):
+        pass
+    return "dark" if windows_prefers_dark() else "light"
+
+
+def save_theme(theme):
+    try:
+        with open(SETTINGS_FILE, "w", encoding="utf-8") as fh:
+            json.dump({"theme": theme}, fh)
+    except OSError:
+        pass
+
+
+def set_title_bar(window, dark):
+    """Ask Windows for a dark or light title bar on this window."""
+    try:
+        window.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+        value = ctypes.c_int(1 if dark else 0)
+        for attribute in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+                break
+    except (AttributeError, OSError):
+        pass
+
+
+class Button(tk.Frame):
+    """Flat button made of an icon glyph and a caption."""
+
+    def __init__(self, parent, app, text="", icon="", command=None, kind="normal"):
+        super().__init__(parent, takefocus=1, highlightthickness=1)
+        self.app = app
+        self.command = command
+        self.kind = kind
+        self.enabled = True
+        self.hover = self.pressed = False
+        self.body = tk.Frame(self)
+        self.body.pack(expand=True, padx=12, pady=5)
+        self.icon = tk.Label(self.body, font=app.icon_font or app.font)
+        self.caption = tk.Label(self.body, font=app.font)
+        self.parts = (self, self.body, self.icon, self.caption)
+        for part in self.parts:
+            part.bind("<Enter>", self._enter)
+            part.bind("<Leave>", self._leave)
+            part.bind("<ButtonPress-1>", self._press)
+            part.bind("<ButtonRelease-1>", self._release)
+        self.bind("<Return>", self._key)
+        self.bind("<space>", self._key)
+        app.buttons.append(self)
+        self.set(text=text, icon=icon)
+        self.restyle()
+
+    def set(self, text=None, icon=None):
+        if icon is not None:
+            self.icon.configure(text=ICONS[icon] if icon and self.app.icon_font else "")
+        if text is not None:
+            self.caption.configure(text=text)
+        self.icon.pack_forget()
+        self.caption.pack_forget()
+        has_icon = bool(self.icon.cget("text"))
+        if has_icon:
+            self.icon.pack(side="left")
+        if self.caption.cget("text"):
+            self.caption.pack(side="left", padx=(7 if has_icon else 0, 0))
+
+    def set_enabled(self, enabled):
+        self.enabled = bool(enabled)
+        self.restyle()
+
+    def restyle(self):
+        c = self.app.colors
+        border = c["border"]
+        if not self.enabled:
+            bg, fg = c["button"], c["disabled"]
+        elif self.kind in ("primary", "danger"):
+            base = "accent" if self.kind == "primary" else "danger"
+            bg = border = c[base + "_hover"] if self.hover or self.pressed else c[base]
+            fg = c["accent_text"]
+        else:
+            bg = c["button_press"] if self.pressed else c["button_hover"] if self.hover else c["button"]
+            fg = c["text"]
+        self.configure(bg=bg, highlightbackground=border, highlightcolor=c["text"],
+                       cursor="hand2" if self.enabled else "arrow")
+        self.body.configure(bg=bg)
+        self.icon.configure(bg=bg, fg=fg)
+        self.caption.configure(bg=bg, fg=fg)
+
+    def _inside(self, event):
+        return self.winfo_containing(event.x_root, event.y_root) in self.parts
+
+    def _enter(self, event):
+        self.hover = True
+        self.restyle()
+
+    def _leave(self, event):
+        if not self._inside(event):
+            self.hover = self.pressed = False
+            self.restyle()
+
+    def _press(self, event):
+        if self.enabled:
+            self.pressed = True
+            self.restyle()
+
+    def _release(self, event):
+        fire = self.enabled and self.pressed and self._inside(event)
+        self.pressed = False
+        self.restyle()
+        if fire and self.command:
+            self.command()
+
+    def _key(self, event):
+        if self.enabled and self.command:
+            self.command()
+
+
 class App:
-    PREVIEW = (440, 180)
+    PREVIEW = (250, 165)
 
     def __init__(self, root):
         self.root = root
         self.messages = queue.Queue()
         self.cancel = threading.Event()
+        self.busy = False
         self.files = {}
         self.marked = set()
         self.skipped = []
         self.result = None
         self.preview_image = None
+
+        self.theme = load_theme()
+        self.colors = THEMES[self.theme]
+        self.themed = []
+        self.buttons = []
+        self.windows = [root]
+        Font = tkinter.font.Font
+        families = set(tkinter.font.families())
+        icon_family = next((name for name in ICON_FONTS if name in families), None)
+        self.font = Font(family="Segoe UI", size=10)
+        self.small_font = Font(family="Segoe UI", size=9)
+        self.bold_font = Font(family="Segoe UI", size=10, weight="bold")
+        self.title_font = Font(family="Segoe UI", size=15, weight="bold")
+        self.icon_font = Font(family=icon_family, size=11) if icon_family else None
+
         root.title("Dupe Finder")
-        root.geometry("1200x860")
-        root.minsize(900, 640)
+        root.geometry("1240x900")
+        root.minsize(980, 720)
         self._build()
+        self._apply_theme()
         self._set_busy(False)
         root.after(80, self._poll)
+
+    # ----------------------------------------------------------------- theme
+
+    def paint(self, widget, **roles):
+        """Colour a plain Tk widget from the theme and keep it in step with it."""
+        self.themed.append((widget, roles))
+        widget.configure(**{option: self.colors[key] for option, key in roles.items()})
+        return widget
+
+    def frame(self, parent, bg="surface", **options):
+        return self.paint(tk.Frame(parent, **options), bg=bg)
+
+    def label(self, parent, bg="surface", fg="text", **options):
+        options.setdefault("font", self.font)
+        return self.paint(tk.Label(parent, **options), bg=bg, fg=fg)
+
+    def card(self, parent, number, title):
+        outer = self.paint(tk.Frame(parent, highlightthickness=1), bg="surface",
+                           highlightbackground="border", highlightcolor="border")
+        head = self.frame(outer)
+        head.pack(fill="x", padx=16, pady=(12, 8))
+        self.label(head, bg="accent", fg="accent_text", text=str(number), font=self.bold_font, width=2).pack(side="left")
+        self.label(head, text=title, font=self.bold_font).pack(side="left", padx=(9, 0))
+        return outer, head
+
+    def add_window(self, window):
+        self.windows.append(window)
+        self.paint(window, bg="bg")
+        set_title_bar(window, self.theme == "dark")
+
+    def _toggle_theme(self):
+        self.theme = "light" if self.theme == "dark" else "dark"
+        save_theme(self.theme)
+        self._apply_theme()
+
+    def _apply_theme(self):
+        self.colors = c = THEMES[self.theme]
+        dark = self.theme == "dark"
+        self.themed = [(widget, roles) for widget, roles in self.themed if widget.winfo_exists()]
+        for widget, roles in self.themed:
+            widget.configure(**{option: c[key] for option, key in roles.items()})
+        self.buttons = [button for button in self.buttons if button.winfo_exists()]
+        for button in self.buttons:
+            button.restyle()
+        self.theme_btn.set(text="Light mode" if dark else "Dark mode", icon="sun" if dark else "moon")
+
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure(".", background=c["surface"], foreground=c["text"], font=self.font,
+                        bordercolor=c["border"], lightcolor=c["surface"], darkcolor=c["surface"],
+                        troughcolor=c["surface2"])
+        style.configure("Treeview", background=c["surface"], fieldbackground=c["surface"], foreground=c["text"],
+                        rowheight=int(self.font.metrics("linespace") * 1.8), borderwidth=0)
+        style.map("Treeview", background=[("selected", c["select"])], foreground=[("selected", c["select_text"])])
+        style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+        style.configure("Treeview.Heading", background=c["surface2"], foreground=c["muted"], font=self.small_font,
+                        relief="flat", borderwidth=0, padding=(8, 6))
+        style.map("Treeview.Heading", background=[("active", c["button_hover"])])
+        style.configure("TEntry", fieldbackground=c["surface2"], foreground=c["text"], insertcolor=c["text"],
+                        bordercolor=c["border"], lightcolor=c["surface2"], darkcolor=c["surface2"], padding=(8, 5))
+        style.map("TEntry", bordercolor=[("focus", c["accent"])],
+                  lightcolor=[("focus", c["surface2"])], darkcolor=[("focus", c["surface2"])])
+        style.configure("Horizontal.TProgressbar", troughcolor=c["button_press"], background=c["accent"],
+                        bordercolor=c["button_press"], lightcolor=c["accent"], darkcolor=c["accent"], thickness=6)
+        style.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
+            ("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
+        style.configure("Vertical.TScrollbar", background=c["scroll"], troughcolor=c["surface"],
+                        bordercolor=c["surface"], lightcolor=c["scroll"], darkcolor=c["scroll"],
+                        gripcount=0, width=10, arrowsize=10)
+        style.map("Vertical.TScrollbar", background=[("active", c["muted"])])
+
+        self.tree.tag_configure("group", background=c["group"], foreground=c["text"], font=self.bold_font)
+        self.tree.tag_configure("delete", foreground=c["delete_fg"], background=c["delete_bg"])
+        self.tree.tag_configure("original", foreground=c["original_fg"])
+        self.windows = [window for window in self.windows if window.winfo_exists()]
+        for window in self.windows:
+            set_title_bar(window, dark)
 
     # ---------------------------------------------------------------- layout
 
     def _build(self):
         root = self.root
-        style = ttk.Style()
-        line = tk.font.nametofont("TkDefaultFont").metrics("linespace")
-        style.configure("Treeview", rowheight=int(line * 1.7))
-        style.configure("Danger.TButton", foreground="#a01818")
+        self.paint(root, bg="bg")
+        self.blank = tk.PhotoImage(width=1, height=1)
 
-        top = ttk.LabelFrame(root, text=" 1   Folders to check ")
-        top.pack(fill="x", padx=10, pady=(10, 4))
-        row = ttk.Frame(top)
-        row.pack(fill="x", padx=8, pady=(8, 4))
+        header = self.frame(root, bg="bg")
+        header.pack(fill="x", padx=16, pady=(12, 4))
+        self.label(header, bg="bg", text="Dupe Finder", font=self.title_font).pack(side="left")
+        self.label(header, bg="bg", fg="muted",
+                   text="Find exact copies, compare them, delete them safely.").pack(side="left", padx=12, pady=(6, 0))
+        self.theme_btn = Button(header, self, command=self._toggle_theme)
+        self.theme_btn.pack(side="right")
+
+        card, _ = self.card(root, 1, "Folders to check")
+        card.pack(fill="x", padx=16, pady=6)
+        row = self.frame(card)
+        row.pack(fill="x", padx=16, pady=(0, 8))
         self.path_var = tk.StringVar()
-        entry = ttk.Entry(row, textvariable=self.path_var)
-        entry.pack(side="left", fill="x", expand=True)
+        entry = ttk.Entry(row, textvariable=self.path_var, font=self.font)
+        entry.pack(side="left", fill="both", expand=True)
         entry.bind("<Return>", lambda e: self._add_folder())
-        ttk.Button(row, text="\U0001F4C2  Browse…", command=self._browse).pack(side="left", padx=(6, 0))
-        ttk.Button(row, text="✚  Add to list", command=self._add_folder).pack(side="left", padx=(6, 0))
+        Button(row, self, "Browse", "folder", self._browse).pack(side="left", padx=(8, 0))
+        Button(row, self, "Add to list", "add", self._add_folder).pack(side="left", padx=(8, 0))
 
-        row = ttk.Frame(top)
-        row.pack(fill="x", padx=8, pady=(0, 8))
-        self.folder_list = tk.Listbox(row, height=3, activestyle="none")
-        self.folder_list.pack(side="left", fill="x", expand=True)
-        side = ttk.Frame(row)
-        side.pack(side="left", fill="y", padx=(6, 0))
-        self.remove_btn = ttk.Button(side, text="✖  Remove", command=self._remove_folder)
-        self.remove_btn.pack(fill="x")
-        self.scan_btn = ttk.Button(side, text="\U0001F50D  Find duplicates", command=self._start_scan)
-        self.scan_btn.pack(fill="x", pady=(4, 0))
-        self.stop_btn = ttk.Button(side, text="■  Stop", command=self.cancel.set)
-        self.stop_btn.pack(fill="x", pady=(4, 0))
+        row = self.frame(card)
+        row.pack(fill="x", padx=16, pady=(0, 14))
+        self.folder_list = self.paint(
+            tk.Listbox(row, height=3, activestyle="none", relief="flat", borderwidth=0,
+                       highlightthickness=1, font=self.font),
+            bg="surface2", fg="text", selectbackground="select", selectforeground="select_text",
+            highlightbackground="border", highlightcolor="border")
+        self.folder_list.pack(side="left", fill="both", expand=True)
+        side = self.frame(row)
+        side.pack(side="left", fill="y", padx=(8, 0))
+        self.scan_btn = Button(side, self, "Find duplicates", "search", self._start_scan, kind="primary")
+        self.scan_btn.pack(fill="x")
+        pair = self.frame(side)
+        pair.pack(fill="x", pady=(8, 0))
+        self.remove_btn = Button(pair, self, "Remove", "remove", self._remove_folder)
+        self.remove_btn.pack(side="left", fill="x", expand=True)
+        self.stop_btn = Button(pair, self, "Stop", "stop", self.cancel.set)
+        self.stop_btn.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
-        bottom = ttk.Frame(root)
-        bottom.pack(side="bottom", fill="x", padx=10, pady=(4, 10))
-        self.delete_btn = ttk.Button(bottom, style="Danger.TButton", command=self._start_delete)
+        footer = self.frame(root, bg="bg")
+        footer.pack(side="bottom", fill="x", padx=16, pady=(6, 14))
+        self.delete_btn = Button(footer, self, "Delete marked", "delete", self._start_delete, kind="danger")
         self.delete_btn.pack(side="right")
-        self.bin_btn = ttk.Button(bottom, command=self._show_bin)
+        self.bin_btn = Button(footer, self, "Deleted files", "bin", self._show_bin)
         self.bin_btn.pack(side="right", padx=(0, 8))
-        self.skipped_btn = ttk.Button(bottom, command=self._show_skipped)
-        self.progress = ttk.Progressbar(bottom, length=180, maximum=1.0)
+        self.skipped_btn = Button(footer, self, "", "warning", self._show_skipped)
+        self.progress = ttk.Progressbar(footer, length=180, maximum=1.0)
         self.progress.pack(side="left")
         self.status_var = tk.StringVar(value="Add a folder, then press Find duplicates.")
-        ttk.Label(bottom, textvariable=self.status_var).pack(side="left", padx=8)
+        self.label(footer, bg="bg", fg="muted", textvariable=self.status_var).pack(side="left", padx=10)
 
-        compare = ttk.LabelFrame(root, text=" 3   Compare ")
-        compare.pack(side="bottom", fill="x", padx=10, pady=4)
-        compare.columnconfigure(0, weight=1, uniform="side")
-        compare.columnconfigure(1, weight=1, uniform="side")
+        card, _ = self.card(root, 3, "Compare")
+        card.pack(side="bottom", fill="x", padx=16, pady=6)
+        body = self.frame(card)
+        body.pack(fill="x", padx=16, pady=(0, 14))
+        body.columnconfigure(0, weight=1, uniform="side")
+        body.columnconfigure(1, weight=1, uniform="side")
         self.sides = []
         for column in (0, 1):
-            frame = ttk.Frame(compare)
-            frame.grid(row=0, column=column, sticky="nsew", padx=8, pady=6)
-            title = ttk.Label(frame, font=("Segoe UI", 9, "bold"))
-            title.pack(anchor="w")
-            picture = tk.Label(frame, height=self.PREVIEW[1], width=self.PREVIEW[0], bg="#f2f2f2",
-                               fg="#444444", justify="left", anchor="center", font=("Consolas", 8))
-            picture.pack(fill="x", pady=4)
-            details = ttk.Label(frame, justify="left", wraplength=540)
-            details.pack(anchor="w", fill="x")
-            buttons = ttk.Frame(frame)
-            buttons.pack(anchor="w", pady=(4, 0))
-            side = SimpleNamespace(title=title, picture=picture, details=details, path=None)
-            ttk.Button(buttons, text="↗  Open file",
-                       command=lambda s=side: self._open(s.path)).pack(side="left")
-            ttk.Button(buttons, text="\U0001F4C2  Show in folder",
-                       command=lambda s=side: self._reveal(s.path)).pack(side="left", padx=(6, 0))
+            frame = self.frame(body)
+            frame.grid(row=0, column=column, sticky="nsew", padx=(0, 8) if column == 0 else (8, 0))
+            picture = self.paint(
+                tk.Label(frame, image=self.blank, compound="center", height=self.PREVIEW[1],
+                         width=self.PREVIEW[0], justify="left", font=("Consolas", 8)),
+                bg="preview", fg="muted")
+            picture.pack(side="left")
+            info = self.frame(frame)
+            info.pack(side="left", fill="both", expand=True, padx=(14, 0))
+            title = self.label(info, fg="muted", font=self.small_font, anchor="w")
+            title.pack(fill="x")
+            path = self.label(info, justify="left", anchor="w")
+            path.pack(fill="x", pady=(4, 2))
+            meta = self.label(info, fg="muted", font=self.small_font, justify="left", anchor="w")
+            meta.pack(fill="x")
+            info.bind("<Configure>", lambda e, a=path, b=meta: (a.configure(wraplength=e.width - 4),
+                                                              b.configure(wraplength=e.width - 4)))
+            buttons = self.frame(info)
+            buttons.pack(side="bottom", anchor="w")
+            side = SimpleNamespace(title=title, picture=picture, path_label=path, meta=meta, path=None)
+            Button(buttons, self, "Open file", "open", lambda s=side: self._open(s.path)).pack(side="left")
+            Button(buttons, self, "Show in folder", "reveal",
+                   lambda s=side: self._reveal(s.path)).pack(side="left", padx=(8, 0))
             self.sides.append(side)
-        self.blank = tk.PhotoImage(width=1, height=1)
         self._show_compare(None, None)
 
-        review = ttk.LabelFrame(root, text=" 2   Review ")
-        review.pack(fill="both", expand=True, padx=10, pady=4)
-        bar = ttk.Frame(review)
-        bar.pack(fill="x", padx=8, pady=(8, 4))
+        card, head = self.card(root, 2, "Review")
+        card.pack(fill="both", expand=True, padx=16, pady=6)
+        self.summary_var = tk.StringVar()
+        self.label(head, fg="muted", textvariable=self.summary_var).pack(side="right")
+        bar = self.frame(card)
+        bar.pack(fill="x", padx=16, pady=(0, 8))
         self.review_buttons = [
-            ttk.Button(bar, text="✔  Mark all copies", command=self._mark_all_copies),
-            ttk.Button(bar, text="↺  Clear marks", command=self._clear_marks),
-            ttk.Button(bar, text="★  Keep only this one", command=self._keep_only_this),
-            ttk.Button(bar, text="☑  Mark / unmark  (Space)", command=self._toggle_selected),
+            Button(bar, self, "Mark all copies", "check", self._mark_all_copies),
+            Button(bar, self, "Clear marks", "clear", self._clear_marks),
+            Button(bar, self, "Keep only this one", "star", self._keep_only_this),
+            Button(bar, self, "Mark / unmark  (Space)", "toggle", self._toggle_selected),
         ]
         for button in self.review_buttons:
-            button.pack(side="left", padx=(0, 6))
-        self.summary_var = tk.StringVar()
-        ttk.Label(bar, textvariable=self.summary_var).pack(side="right")
+            button.pack(side="left", padx=(0, 8))
 
-        holder = ttk.Frame(review)
-        holder.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        holder = self.frame(card)
+        holder.pack(fill="both", expand=True, padx=16, pady=(0, 14))
         columns = ("decision", "folder", "modified", "created")
         self.tree = ttk.Treeview(holder, columns=columns, selectmode="extended")
         self.tree.heading("#0", text="File", anchor="w")
@@ -484,16 +768,13 @@ class App:
         self.tree.heading("modified", text="Modified", anchor="w")
         self.tree.heading("created", text="Created", anchor="w")
         self.tree.column("#0", width=330, stretch=False)
-        self.tree.column("decision", width=170, stretch=False)
+        self.tree.column("decision", width=180, stretch=False)
         self.tree.column("folder", width=380)
-        self.tree.column("modified", width=125, stretch=False)
-        self.tree.column("created", width=125, stretch=False)
-        self.tree.tag_configure("group", background="#e8eef7", font=("Segoe UI", 9, "bold"))
-        self.tree.tag_configure("delete", foreground="#b01818", background="#fdeeee")
-        self.tree.tag_configure("original", foreground="#17691f")
+        self.tree.column("modified", width=130, stretch=False)
+        self.tree.column("created", width=130, stretch=False)
         scroll = ttk.Scrollbar(holder, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
+        scroll.pack(side="right", fill="y", padx=(4, 0))
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
         self.tree.bind("<space>", lambda e: self._toggle_selected())
@@ -501,21 +782,18 @@ class App:
 
     def _set_busy(self, busy):
         self.busy = busy
-        state = "disabled" if busy else "normal"
-        for button in (self.scan_btn, self.remove_btn, self.delete_btn, self.bin_btn, *self.review_buttons):
-            button.configure(state=state)
-        self.stop_btn.configure(state="normal" if busy else "disabled")
+        for button in (self.scan_btn, self.remove_btn, self.bin_btn, *self.review_buttons):
+            button.set_enabled(not busy)
+        self.stop_btn.set_enabled(busy)
         if not busy:
             self.progress.configure(value=0)
-            self._update_totals()
             self._update_bin_button()
+        self._update_totals()
 
     def _update_bin_button(self):
         items = bin_items(self.folder_list.get(0, "end"))
         size = format_size(sum(item.size for item in items))
-        self.bin_btn.configure(
-            text=f"\U0001F5D1  Deleted files  ({len(items):,} · {size})" if items
-            else "\U0001F5D1  Deleted files")
+        self.bin_btn.set(text=f"Deleted files  ({len(items):,} · {size})" if items else "Deleted files")
 
     def _show_bin(self):
         if not self.busy:
@@ -611,7 +889,7 @@ class App:
                 self.files[iid] = f
             self._refresh_group(group_id)
         if self.skipped:
-            self.skipped_btn.configure(text=f"⚠  {len(self.skipped):,} not checked")
+            self.skipped_btn.set(text=f"{len(self.skipped):,} not checked")
             self.skipped_btn.pack(side="right", padx=(0, 8))
         self._set_busy(False)
         note = f", {result.empty_files:,} empty files ignored" if result.empty_files else ""
@@ -639,11 +917,11 @@ class App:
         for index, iid in enumerate(children):
             f = self.files[iid]
             if iid in self.marked:
-                decision, tags = "♻  DELETE", ("delete",)
+                decision, tags = "Delete", ("delete",)
             elif index == 0:
-                decision, tags = "✔  keep (likely original)", ("original",)
+                decision, tags = "Keep  ·  likely original", ("original",)
             else:
-                decision, tags = "✔  keep", ()
+                decision, tags = "Keep", ()
             self.tree.item(iid, tags=tags, values=(
                 decision, os.path.dirname(f.path), format_time(f.modified), format_time(f.created)))
 
@@ -661,11 +939,10 @@ class App:
         self.summary_var.set(
             f"{len(groups):,} sets  ·  {copies:,} extra copies  ·  {format_size(space)}" if groups else "")
         marked_size = sum(self.files[iid].size for iid in self.marked)
-        self.delete_btn.configure(
-            text=f"♻  Delete {len(self.marked):,} marked  ({format_size(marked_size)})"
-            if self.marked else "♻  Delete marked")
-        if not self.busy:
-            self.delete_btn.configure(state="normal" if self.marked else "disabled")
+        self.delete_btn.set(
+            text=f"Delete {len(self.marked):,} marked  ({format_size(marked_size)})"
+            if self.marked else "Delete marked")
+        self.delete_btn.set_enabled(bool(self.marked) and not self.busy)
 
     def _selected_files(self):
         return [iid for iid in self.tree.selection() if iid in self.files]
@@ -733,15 +1010,16 @@ class App:
     def _describe(self, iid):
         f = self.files[iid]
         state = "marked for deletion" if iid in self.marked else "stays"
-        return (f"{f.path}\n{format_size(f.size)}  ·  modified {format_time(f.modified)}"
-                f"  ·  created {format_time(f.created)}  ·  {state}")
+        return (f"{format_size(f.size)}  ·  {state}\n"
+                f"Modified {format_time(f.modified)}  ·  Created {format_time(f.created)}")
 
     def _show_compare(self, left, right):
         if left is None:
             for side, title in zip(self.sides, ("Selected file", "Its identical twin")):
                 side.title.configure(text=title)
-                side.picture.configure(image=self.blank, text="", compound="center")
-                side.details.configure(text="")
+                side.picture.configure(image=self.blank, text="")
+                side.path_label.configure(text="")
+                side.meta.configure(text="")
                 side.path = None
             return
         image, text = self._preview(self.files[left].path)
@@ -749,8 +1027,9 @@ class App:
         titles = ("Selected file", "Identical file, every byte matches")
         for side, iid, title in zip(self.sides, (left, right), titles):
             side.title.configure(text=title)
-            side.picture.configure(image=image or self.blank, text=text, compound="center")
-            side.details.configure(text=self._describe(iid))
+            side.picture.configure(image=image or self.blank, text=text)
+            side.path_label.configure(text=self.files[iid].path)
+            side.meta.configure(text=self._describe(iid))
             side.path = self.files[iid].path
 
     def _preview(self, path):
@@ -773,8 +1052,8 @@ class App:
         except Exception as err:
             return None, f"No preview: {err}"
         if b"\0" not in data:
-            lines = data.decode("utf-8", errors="replace").splitlines()[:14]
-            return None, "\n".join(line[:70] for line in lines)
+            lines = data.decode("utf-8", errors="replace").splitlines()[:11]
+            return None, "\n".join(line[:38] for line in lines)
         if Image is None and extension in PIL_IMAGES:
             return None, "No built-in preview for this picture type.\nUse Open file to look at it."
         return None, "No preview for this file type.\nUse Open file to look at it."
@@ -859,7 +1138,11 @@ class App:
         window = tk.Toplevel(self.root)
         window.title("Not checked")
         window.geometry("900x420")
-        text = tk.Text(window, wrap="none", font=("Consolas", 9))
+        self.add_window(window)
+        text = self.paint(
+            tk.Text(window, wrap="none", font=("Consolas", 9), relief="flat", borderwidth=0, padx=12, pady=10),
+            bg="surface", fg="text", insertbackground="text", selectbackground="select",
+            selectforeground="select_text")
         scroll = ttk.Scrollbar(window, orient="vertical", command=text.yview)
         text.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -878,24 +1161,27 @@ class BinWindow:
         self.items = {}
         window = self.window = tk.Toplevel(app.root)
         window.title("Deleted files")
-        window.geometry("1050x520")
+        window.geometry("1080x540")
         window.transient(app.root)
+        app.add_window(window)
 
-        bar = ttk.Frame(window)
-        bar.pack(fill="x", padx=10, pady=(10, 6))
-        ttk.Button(bar, text="↩  Restore selected",
-                   command=lambda: self._restore(self.tree.selection())).pack(side="left")
-        ttk.Button(bar, text="↩  Restore all",
-                   command=lambda: self._restore(self.tree.get_children())).pack(side="left", padx=(6, 0))
-        ttk.Button(bar, text="\U0001F4C2  Show in bin folder", command=self._reveal).pack(side="left", padx=(6, 0))
-        ttk.Button(bar, text="♻  Send selected to Windows Recycle Bin", style="Danger.TButton",
-                   command=self._discard).pack(side="right")
+        bar = app.frame(window, bg="bg")
+        bar.pack(fill="x", padx=16, pady=(14, 8))
+        Button(bar, app, "Restore selected", "restore",
+               lambda: self._restore(self.tree.selection())).pack(side="left")
+        Button(bar, app, "Restore all", "restore",
+               lambda: self._restore(self.tree.get_children())).pack(side="left", padx=(8, 0))
+        Button(bar, app, "Show in bin folder", "reveal", self._reveal).pack(side="left", padx=(8, 0))
+        Button(bar, app, "Send selected to Windows Recycle Bin", "delete", self._discard,
+               kind="danger").pack(side="right")
 
         self.info_var = tk.StringVar()
-        ttk.Label(window, textvariable=self.info_var).pack(side="bottom", anchor="w", padx=10, pady=(4, 10))
+        app.label(window, bg="bg", fg="muted", textvariable=self.info_var).pack(
+            side="bottom", anchor="w", padx=16, pady=(8, 14))
 
-        holder = ttk.Frame(window)
-        holder.pack(fill="both", expand=True, padx=10)
+        holder = app.paint(tk.Frame(window, highlightthickness=1), bg="surface",
+                           highlightbackground="border", highlightcolor="border")
+        holder.pack(fill="both", expand=True, padx=16)
         self.tree = ttk.Treeview(holder, columns=("folder", "size", "deleted"), selectmode="extended")
         self.tree.heading("#0", text="File", anchor="w")
         self.tree.heading("folder", text="Was in", anchor="w")
@@ -904,7 +1190,7 @@ class BinWindow:
         self.tree.column("#0", width=300, stretch=False)
         self.tree.column("folder", width=460)
         self.tree.column("size", width=90, stretch=False)
-        self.tree.column("deleted", width=150, stretch=False)
+        self.tree.column("deleted", width=160, stretch=False)
         scroll = ttk.Scrollbar(holder, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")

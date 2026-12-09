@@ -34,7 +34,10 @@ you the ones that exist more than once.
 | 🖼️ **Lets you compare** | Click a file to see it next to its twin: picture preview, full path, size and dates. Open either one, or show it in its folder. |
 | ⭐ **Suggests the original** | In every set, the file that looks like the original (oldest, no "Copy" or "(1)" in the name) is listed first and kept by default. |
 | ♻ **Deletes safely** | Copies you mark go to the program's own bin first. Put them back with one click, any time. |
+| 🌙 **Light and dark mode** | Follows your Windows setting when it starts. Switch with one click; your choice is remembered. |
 | 🗂️ **Any size, any folder** | Scan one folder or several drives at once. Only files that could be copies are read in full, so big scans stay quick. |
+
+![Dupe Finder in dark mode with the same five sets of identical files](docs/screenshot-dark.png)
 
 ## Why you can trust it with your files
 
@@ -75,6 +78,7 @@ instant even for large files. Press **Deleted files** to see them.
 Inside the bin, each file keeps its full folder path under a folder named after the time it was deleted
 (`D:\Dupe Finder Bin\2026-12-09 02.30.57\Downloads\Thesis final (1).pdf`), so you can also put files back by hand in Explorer.
 Every deletion is also written to `deleted_files_log.txt` next to the program, with the file that was kept.
+The theme you picked is kept in `dupe_finder_settings.json` in the same place.
 
 ## Good to know
 
@@ -104,3 +108,6 @@ Dupe Finder is free to use, at home, at school and at work. The source code is a
 [PolyForm Shield License 1.0.0](LICENSE): read it, change it and share it for any purpose except offering a competing product.
 
 Made by **BAKKAL**.
+
+The button icons are glyphs of the Segoe Fluent Icons / Segoe MDL2 Assets font that is part of Windows.
+The font is used from your system and is not included in this project. The app icon is original work.
