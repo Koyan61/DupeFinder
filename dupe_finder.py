@@ -50,6 +50,13 @@ TK_IMAGES = {".png", ".gif"}
 
 BIN_NAME = "Dupe Finder Bin"
 
+# Folders a program keeps for itself. Their files often match byte for byte
+# across projects, and removing one breaks the project, so they are not scanned.
+NEVER_SCANNED = {
+    ".git", ".svn", ".hg", ".godot", ".import", "node_modules", "__pycache__", ".vs", ".idea",
+    "$recycle.bin", "system volume information",
+}
+
 # Results with more sets than this start collapsed, one row per set.
 AUTO_EXPAND_SETS = 20
 
@@ -139,7 +146,7 @@ def find_duplicates(roots, progress=None, cancelled=None):
     skipped = []
     by_size = defaultdict(list)
     seen_folders = set()
-    total = empty = 0
+    total = empty = protected = 0
 
     for root in roots:
         stack = [os.path.abspath(root)]
@@ -162,7 +169,10 @@ def find_duplicates(roots, progress=None, cancelled=None):
                     if _is_link(entry):
                         continue
                     if entry.is_dir(follow_symlinks=False):
-                        stack.append(entry.path)
+                        if entry.name.lower() in NEVER_SCANNED:
+                            protected += 1
+                        else:
+                            stack.append(entry.path)
                         continue
                     if not entry.is_file(follow_symlinks=False):
                         continue
@@ -248,6 +258,7 @@ def find_duplicates(roots, progress=None, cancelled=None):
         groups=groups,
         total_files=total,
         empty_files=empty,
+        protected_folders=protected,
         skipped=skipped,
         seconds=time.monotonic() - started,
     )
@@ -389,7 +400,7 @@ NOT_READ_FOR_REFERENCES = {
 }
 
 # Caches and version history list every file they have seen, which is not a use.
-CACHE_FOLDERS = {".git", ".svn", ".hg", ".godot", ".import", "node_modules", "__pycache__", ".vs", ".idea"}
+CACHE_FOLDERS = NEVER_SCANNED
 UNITY_CACHE_FOLDERS = {"library", "temp", "logs", "obj"}
 UNREAL_CACHE_FOLDERS = {"intermediate", "saved", "deriveddatacache", "binaries"}
 
@@ -603,6 +614,7 @@ THEMES = {
         "select": "#dde3fb", "select_text": "#1b1e28",
         "group": "#eef1f8", "delete_bg": "#fdeceb", "delete_fg": "#b3261e", "original_fg": "#1a7f37",
         "preview": "#eef0f5", "scroll": "#c9cedb", "used_fg": "#3549c9",
+        "used_bg": "#e4e8fd", "keep_bg": "#e3f5e8", "diff_fg": "#b35900",
     },
     "dark": {
         "bg": "#14161b", "surface": "#1d2027", "surface2": "#252932", "border": "#333846",
@@ -613,6 +625,7 @@ THEMES = {
         "select": "#333f80", "select_text": "#ffffff",
         "group": "#262a34", "delete_bg": "#3a2023", "delete_fg": "#ff9388", "original_fg": "#72d391",
         "preview": "#262a33", "scroll": "#454b5c", "used_fg": "#a3b0ff",
+        "used_bg": "#272e58", "keep_bg": "#1c3325", "diff_fg": "#ffb561",
     },
 }
 
@@ -670,7 +683,7 @@ def set_title_bar(window, dark):
 class Button(tk.Frame):
     """Flat button made of an icon glyph and a caption."""
 
-    def __init__(self, parent, app, text="", icon="", command=None, kind="normal"):
+    def __init__(self, parent, app, text="", icon="", command=None, kind="normal", pad=(12, 5)):
         super().__init__(parent, takefocus=1, highlightthickness=1)
         self.app = app
         self.command = command
@@ -678,7 +691,7 @@ class Button(tk.Frame):
         self.enabled = True
         self.hover = self.pressed = False
         self.body = tk.Frame(self)
-        self.body.pack(expand=True, padx=12, pady=5)
+        self.body.pack(expand=True, padx=pad[0], pady=pad[1])
         self.icon = tk.Label(self.body, font=app.icon_font or app.font)
         self.caption = tk.Label(self.body, font=app.font)
         self.parts = (self, self.body, self.icon, self.caption)
@@ -782,7 +795,7 @@ class App:
             self.theme = "dark" if windows_prefers_dark() else "light"
         self.smart = bool(self.settings.get("smart"))
         self.colors = THEMES[self.theme]
-        self.themed = []
+        self.themed = {}
         self.buttons = []
         self.windows = [root]
         Font = tkinter.font.Font
@@ -791,12 +804,13 @@ class App:
         self.font = Font(family="Segoe UI", size=10)
         self.small_font = Font(family="Segoe UI", size=9)
         self.bold_font = Font(family="Segoe UI", size=10, weight="bold")
+        self.small_bold = Font(family="Segoe UI", size=9, weight="bold")
         self.title_font = Font(family="Segoe UI", size=15, weight="bold")
         self.icon_font = Font(family=icon_family, size=11) if icon_family else None
 
         root.title("Dupe Finder")
-        root.geometry("1240x900")
-        root.minsize(980, 720)
+        root.geometry(f"1280x{min(980, root.winfo_screenheight() - 110)}")
+        root.minsize(1000, 700)
         self._build()
         self._apply_theme()
         self._set_busy(False)
@@ -806,7 +820,7 @@ class App:
 
     def paint(self, widget, **roles):
         """Colour a plain Tk widget from the theme and keep it in step with it."""
-        self.themed.append((widget, roles))
+        self.themed.setdefault(widget, {}).update(roles)
         widget.configure(**{option: self.colors[key] for option, key in roles.items()})
         return widget
 
@@ -817,13 +831,15 @@ class App:
         options.setdefault("font", self.font)
         return self.paint(tk.Label(parent, **options), bg=bg, fg=fg)
 
-    def card(self, parent, number, title):
+    def card(self, parent, number, title, hint=""):
         outer = self.paint(tk.Frame(parent, highlightthickness=1), bg="surface",
                            highlightbackground="border", highlightcolor="border")
         head = self.frame(outer)
         head.pack(fill="x", padx=16, pady=(12, 8))
         self.label(head, bg="accent", fg="accent_text", text=str(number), font=self.bold_font, width=2).pack(side="left")
         self.label(head, text=title, font=self.bold_font).pack(side="left", padx=(9, 0))
+        if hint:
+            self.label(head, fg="muted", font=self.small_font, text=hint).pack(side="left", padx=(12, 0), pady=(2, 0))
         return outer, head
 
     def add_window(self, window):
@@ -840,8 +856,8 @@ class App:
     def _apply_theme(self):
         self.colors = c = THEMES[self.theme]
         dark = self.theme == "dark"
-        self.themed = [(widget, roles) for widget, roles in self.themed if widget.winfo_exists()]
-        for widget, roles in self.themed:
+        self.themed = {widget: roles for widget, roles in self.themed.items() if widget.winfo_exists()}
+        for widget, roles in self.themed.items():
             widget.configure(**{option: c[key] for option, key in roles.items()})
         self.buttons = [button for button in self.buttons if button.winfo_exists()]
         for button in self.buttons:
@@ -896,16 +912,10 @@ class App:
         self.theme_btn = Button(header, self, command=self._toggle_theme)
         self.theme_btn.pack(side="right")
 
-        card, head = self.card(root, 1, "Folders to check")
+        card, _ = self.card(root, 1, "Choose folders", "Everything inside them is checked, subfolders too.")
         card.pack(fill="x", padx=16, pady=6)
-        self.smart_btn = Button(head, self, "Smart search", "toggle" if self.smart else "box",
-                                self._toggle_smart, kind="primary" if self.smart else "outline")
-        self.smart_btn.pack(side="right")
-        self.label(head, fg="muted", font=self.small_font,
-                   text="Also finds which copies your projects use, and keeps those. Slower.").pack(
-                       side="right", padx=(0, 10))
         row = self.frame(card)
-        row.pack(fill="x", padx=16, pady=(0, 8))
+        row.pack(fill="x", padx=16, pady=(0, 10))
         self.path_var = tk.StringVar()
         entry = ttk.Entry(row, textvariable=self.path_var, font=self.font)
         entry.pack(side="left", fill="both", expand=True)
@@ -913,24 +923,50 @@ class App:
         Button(row, self, "Browse", "folder", self._browse).pack(side="left", padx=(8, 0))
         Button(row, self, "Add to list", "add", self._add_folder).pack(side="left", padx=(8, 0))
 
+        # Greyed hint inside the empty path box.
+        hint = self.label(entry, bg="surface2", fg="disabled", text="Paste a folder path here, or press Browse")
+        typing = [False]
+
+        def show_hint(focused=None):
+            if focused is not None:
+                typing[0] = focused
+            if typing[0] or self.path_var.get():
+                hint.place_forget()
+            else:
+                hint.place(x=9, rely=0.5, anchor="w")
+
+        hint.bind("<Button-1>", lambda e: entry.focus_set())
+        entry.bind("<FocusIn>", lambda e: show_hint(True), add="+")
+        entry.bind("<FocusOut>", lambda e: show_hint(False), add="+")
+        self.path_var.trace_add("write", lambda *_: show_hint())
+        show_hint()
+
         row = self.frame(card)
-        row.pack(fill="x", padx=16, pady=(0, 14))
+        row.pack(fill="x", padx=16, pady=(0, 12))
         self.folder_list = self.paint(
-            tk.Listbox(row, height=3, activestyle="none", relief="flat", borderwidth=0,
+            tk.Listbox(row, height=2, activestyle="none", relief="flat", borderwidth=0,
                        highlightthickness=1, font=self.font),
             bg="surface2", fg="text", selectbackground="select", selectforeground="select_text",
             highlightbackground="border", highlightcolor="border")
         self.folder_list.pack(side="left", fill="both", expand=True)
-        side = self.frame(row)
-        side.pack(side="left", fill="y", padx=(8, 0))
-        self.scan_btn = Button(side, self, "Find duplicates", "search", self._start_scan, kind="primary")
-        self.scan_btn.pack(fill="x")
-        pair = self.frame(side)
-        pair.pack(fill="x", pady=(8, 0))
-        self.remove_btn = Button(pair, self, "Remove", "remove", self._remove_folder)
-        self.remove_btn.pack(side="left", fill="x", expand=True)
-        self.stop_btn = Button(pair, self, "Stop", "stop", self.cancel.set)
-        self.stop_btn.pack(side="left", fill="x", expand=True, padx=(8, 0))
+        self.folder_hint = self.label(self.folder_list, bg="surface2", fg="disabled",
+                                      text="No folders yet. The folders you add are listed here.")
+        self.remove_btn = Button(row, self, "Remove from list", "remove", self._remove_folder)
+        self.remove_btn.pack(side="left", anchor="n", padx=(8, 0))
+        self._update_folder_hint()
+
+        row = self.frame(card)
+        row.pack(fill="x", padx=16, pady=(0, 14))
+        self.smart_btn = Button(row, self, "Smart search", "toggle" if self.smart else "box",
+                                self._toggle_smart, kind="primary" if self.smart else "outline")
+        self.smart_btn.pack(side="left")
+        self.label(row, fg="muted", font=self.small_font, justify="left",
+                   text="Also finds which copies your projects really use, and keeps those.\n"
+                        "Takes longer, because it reads your project files.").pack(side="left", padx=(12, 0))
+        self.scan_btn = Button(row, self, "Find duplicates", "search", self._start_scan, kind="primary", pad=(30, 8))
+        self.scan_btn.pack(side="right")
+        self.stop_btn = Button(row, self, "Stop", "stop", self.cancel.set, pad=(14, 8))
+        self.stop_btn.pack(side="right", padx=(0, 8))
 
         footer = self.frame(root, bg="bg")
         footer.pack(side="bottom", fill="x", padx=16, pady=(6, 14))
@@ -944,42 +980,58 @@ class App:
         self.status_var = tk.StringVar(value="Add a folder, then press Find duplicates.")
         self.label(footer, bg="bg", fg="muted", textvariable=self.status_var).pack(side="left", padx=10)
 
-        card, _ = self.card(root, 3, "Compare")
+        card, head = self.card(root, 3, "Compare")
         card.pack(side="bottom", fill="x", padx=16, pady=6)
+        self.verdict = self.label(head, fg="muted", anchor="w")
+        self.verdict.pack(side="left", padx=(14, 0))
         body = self.frame(card)
         body.pack(fill="x", padx=16, pady=(0, 14))
         body.columnconfigure(0, weight=1, uniform="side")
         body.columnconfigure(1, weight=1, uniform="side")
         self.sides = []
-        for column in (0, 1):
-            frame = self.frame(body)
-            frame.grid(row=0, column=column, sticky="nsew", padx=(0, 8) if column == 0 else (8, 0))
+        for column, role in ((0, "YOU SELECTED"), (1, "COMPARED WITH")):
+            panel = self.frame(body, bg="surface2")
+            panel.grid(row=0, column=column, sticky="nsew", padx=(0, 8) if column == 0 else (8, 0))
+            stripe = self.paint(tk.Frame(panel, width=6), bg="border")
+            stripe.pack(side="left", fill="y")
             picture = self.paint(
-                tk.Label(frame, image=self.blank, compound="center", height=self.PREVIEW[1],
+                tk.Label(panel, image=self.blank, compound="center", height=self.PREVIEW[1],
                          width=self.PREVIEW[0], justify="left", font=("Consolas", 8),
                          wraplength=self.PREVIEW[0] - 12),
                 bg="preview", fg="muted")
-            picture.pack(side="left")
-            info = self.frame(frame)
-            info.pack(side="left", fill="both", expand=True, padx=(14, 0))
-            title = self.label(info, fg="muted", font=self.small_font, anchor="w")
-            title.pack(fill="x")
-            path = self.label(info, justify="left", anchor="w")
-            path.pack(fill="x", pady=(4, 2))
-            meta = self.label(info, fg="muted", font=self.small_font, justify="left", anchor="w")
-            meta.pack(fill="x")
-            info.bind("<Configure>", lambda e, a=path, b=meta: (a.configure(wraplength=e.width - 4),
-                                                              b.configure(wraplength=e.width - 4)))
-            buttons = self.frame(info)
-            buttons.pack(side="bottom", anchor="w")
-            side = SimpleNamespace(title=title, picture=picture, path_label=path, meta=meta, path=None)
+            picture.pack(side="left", padx=(10, 0), pady=10)
+            info = self.frame(panel, bg="surface2")
+            info.pack(side="left", fill="both", expand=True, padx=12, pady=10)
+            top = self.frame(info, bg="surface2")
+            top.pack(fill="x")
+            self.label(top, bg="surface2", fg="muted", font=self.small_bold, text=role).pack(side="left")
+            chip = self.label(top, bg="surface2", fg="muted", font=self.small_bold, padx=9, pady=2)
+            chip.pack(side="right")
+            name = self.label(info, bg="surface2", font=self.bold_font, anchor="w", justify="left")
+            name.pack(fill="x", pady=(5, 3))
+            facts = self.frame(info, bg="surface2")
+            facts.pack(fill="x")
+            facts.columnconfigure(1, weight=1)
+            values = {}
+            rows = (("folder", "Folder"), ("modified", "Last changed"), ("created", "Created here"), ("used", "Used by"))
+            for line, (key, caption) in enumerate(rows):
+                self.label(facts, bg="surface2", fg="muted", font=self.small_font, text=caption,
+                           anchor="w").grid(row=line, column=0, sticky="nw", padx=(0, 12))
+                values[key] = self.label(facts, bg="surface2", font=self.small_font, anchor="w", justify="left")
+                values[key].grid(row=line, column=1, sticky="we")
+            wrapped = [name, *values.values()]
+            info.bind("<Configure>", lambda e, labels=wrapped: [
+                label.configure(wraplength=max(e.width - (0 if label is labels[0] else 96), 80)) for label in labels])
+            buttons = self.frame(info, bg="surface2")
+            buttons.pack(side="bottom", anchor="w", pady=(10, 0))
+            side = SimpleNamespace(stripe=stripe, picture=picture, chip=chip, name=name, values=values, path=None)
             Button(buttons, self, "Open file", "open", lambda s=side: self._open(s.path)).pack(side="left")
             Button(buttons, self, "Show in folder", "reveal",
                    lambda s=side: self._reveal(s.path)).pack(side="left", padx=(8, 0))
             self.sides.append(side)
         self._show_compare(None, None)
 
-        card, head = self.card(root, 2, "Review")
+        card, head = self.card(root, 2, "Review", "One row per set of identical files. Mark the copies you don't need.")
         card.pack(fill="both", expand=True, padx=16, pady=6)
         self.summary_var = tk.StringVar()
         self.label(head, fg="muted", textvariable=self.summary_var).pack(side="right")
@@ -1008,8 +1060,8 @@ class App:
         self.tree.heading("#0", text="File", anchor="w")
         self.tree.heading("decision", text="Decision", anchor="w")
         self.tree.heading("folder", text="Folder", anchor="w")
-        self.tree.heading("modified", text="Modified", anchor="w")
-        self.tree.heading("created", text="Created", anchor="w")
+        self.tree.heading("modified", text="Last changed", anchor="w")
+        self.tree.heading("created", text="Created here", anchor="w")
         self.tree.column("#0", width=290, stretch=False)
         self.tree.column("decision", width=310, stretch=False)
         self.tree.column("folder", width=310)
@@ -1061,11 +1113,19 @@ class App:
         if folder not in self.folder_list.get(0, "end"):
             self.folder_list.insert("end", folder)
         self.path_var.set("")
+        self._update_folder_hint()
         return True
 
     def _remove_folder(self):
         for index in reversed(self.folder_list.curselection()):
             self.folder_list.delete(index)
+        self._update_folder_hint()
+
+    def _update_folder_hint(self):
+        if self.folder_list.size():
+            self.folder_hint.place_forget()
+        else:
+            self.folder_hint.place(x=8, y=5)
 
     # ------------------------------------------------------------------ scan
 
@@ -1157,6 +1217,8 @@ class App:
             self.skipped_btn.pack(side="right", padx=(0, 8))
         self._set_busy(False)
         note = f", {result.empty_files:,} empty files ignored" if result.empty_files else ""
+        if getattr(result, "protected_folders", 0):
+            note += f", {result.protected_folders:,} internal folders such as .git left alone"
         if getattr(result, "files_read", None) is not None:
             note += (f". Smart search read {result.files_read:,} files and found "
                      f"{len(self.used):,} copies in use")
@@ -1334,40 +1396,78 @@ class App:
             if len(children) < 2:
                 return
             iid = children[0]
-        siblings = [s for s in self.tree.get_children(self.tree.parent(iid)) if s != iid]
-        kept = [s for s in siblings if s not in self.marked]
-        other = (kept or siblings)[0]
+        # A copy is shown next to the file its set keeps; that file next to its first copy.
+        siblings = self.tree.get_children(self.tree.parent(iid))
+        other = siblings[0] if siblings[0] != iid else siblings[1]
         self._show_compare(iid, other)
 
-    def _describe(self, iid):
-        f = self.files[iid]
-        state = "marked for deletion" if iid in self.marked else "stays"
-        text = (f"{format_size(f.size)}  ·  {state}\n"
-                f"Modified {format_time(f.modified)}  ·  Created {format_time(f.created)}")
+    def _status(self, iid):
+        """Return a file's standing as (words, chip background, chip text, stripe) colour names."""
+        in_use = self.files[iid].path in self.used
+        if iid in self.marked:
+            return ("In use, yet marked for deletion" if in_use else "Marked for deletion",
+                    "delete_bg", "delete_fg", "danger")
+        if in_use:
+            return "In use  ·  stays", "used_bg", "used_fg", "accent"
+        if self.tree.index(iid) == 0:
+            return "Likely original  ·  stays", "keep_bg", "original_fg", "original_fg"
+        return "Copy  ·  stays", "button_press", "text", "scroll"
+
+    def _used_by(self, f):
         users = self.used.get(f.path)
         if users:
             more = f"  (+{len(users) - 1} more)" if len(users) > 1 else ""
-            text += f"\nUsed by {os.sep.join(users[0].split(os.sep)[-2:])}{more}"
-        return text
+            return os.sep.join(users[0].split(os.sep)[-2:]) + more
+        if self.result is not None and getattr(self.result, "files_read", None) is not None:
+            return "nothing found"
+        return "not checked (Smart search is off)"
 
     def _show_compare(self, left, right):
         if left is None:
-            for side, title in zip(self.sides, ("Selected file", "Its identical twin")):
-                side.title.configure(text=title)
+            self.verdict.configure(text="Click a file in Review to see it next to its identical twin.")
+            self.paint(self.verdict, fg="muted")
+            for side in self.sides:
                 side.picture.configure(image=self.blank, text="")
-                side.path_label.configure(text="")
-                side.meta.configure(text="")
+                side.name.configure(text="")
+                side.chip.configure(text="")
+                self.paint(side.chip, bg="surface2", fg="muted")
+                self.paint(side.stripe, bg="border")
+                for value in side.values.values():
+                    value.configure(text="")
                 side.path = None
             return
-        image, text = self._preview(self.files[left].path)
+        pair = [self.files[left], self.files[right]]
+        image, text = self._preview(pair[0].path)
         self.preview_image = image
-        titles = ("Selected file", "Identical file, every byte matches")
-        for side, iid, title in zip(self.sides, (left, right), titles):
-            side.title.configure(text=title)
+        facts = [{
+            "name": os.path.basename(f.path),
+            "folder": os.path.dirname(f.path),
+            "modified": format_time(f.modified),
+            "created": format_time(f.created),
+        } for f in pair]
+        words = {"name": "name", "folder": "folder", "modified": "last change", "created": "created date"}
+        differs = [key for key in words if facts[0][key] != facts[1][key]]
+        self.verdict.configure(
+            text=f"Identical: every byte matches ({format_size(pair[0].size)} each).   "
+                 f"They differ only in {', '.join(words[key] for key in differs)}, shown in orange.")
+        self.paint(self.verdict, fg="original_fg")
+        for side, iid, f, fact in zip(self.sides, (left, right), pair, facts):
+            status, chip_bg, chip_fg, stripe = self._status(iid)
+            side.chip.configure(text=status)
+            self.paint(side.chip, bg=chip_bg, fg=chip_fg)
+            self.paint(side.stripe, bg=stripe)
             side.picture.configure(image=image or self.blank, text=text)
-            side.path_label.configure(text=self.files[iid].path)
-            side.meta.configure(text=self._describe(iid))
-            side.path = self.files[iid].path
+            side.name.configure(text=fact["name"])
+            self.paint(side.name, fg="diff_fg" if "name" in differs else "text")
+            for key in ("folder", "modified", "created"):
+                shown = fact[key]
+                if key == "created" and f.created - min(other.created for other in pair) > 60:
+                    shown += "   (the later one, as copies are)"
+                side.values[key].configure(text=shown)
+                self.paint(side.values[key], fg="diff_fg" if key in differs else "text")
+            side.values["used"].configure(text=self._used_by(f))
+            self.paint(side.values["used"], fg="used_fg" if f.path in self.used else "muted")
+            side.path = f.path
 
     def _preview(self, path):
         """Return (image, text) for the preview boxes; one of them is empty."""

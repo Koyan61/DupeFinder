@@ -47,6 +47,7 @@ you the ones that exist more than once.
 - **One file of every set always stays.** The program refuses to mark the last one.
 - **Nothing is erased.** Deleting moves the file into a bin folder. From there you restore it, or send it on to the Windows Recycle Bin.
 - **Restoring never overwrites.** If another file now sits at the original place, the restore is refused.
+- **It leaves program internals alone.** Folders such as `.git`, `node_modules`, `.godot` and `__pycache__` are never scanned. Their files often match byte for byte between projects, and removing one breaks the project.
 - **It is not fooled by links.** Shortcuts, junctions and hard links are not reported as copies of themselves.
 - **It does not touch the cloud.** Online-only OneDrive files are skipped, not downloaded. Skipped and unreadable files are listed.
 - **Private.** Everything runs on your computer. No account, no upload, no tracking.
@@ -61,14 +62,21 @@ That's all: one 13 MB file, no installation, no admin rights. Keep it on your de
 
 ## How to use it
 
-1. **Folders to check:** paste a folder path or press **Browse**. Add as many as you like, then press **Find duplicates**.
+1. **Choose folders:** paste a folder path or press **Browse**. Add as many as you like, then press **Find duplicates**.
 2. **Review:** every set of identical files is one row, biggest waste first, showing the file's name, how many copies
    there are, their size and where they are. Open a set to see each file, and click a file to compare it with its twin.
    - **Space** on a file marks or unmarks it. **Space** on a set's row marks all of its copies, or unmarks them all.
      Select several rows with Shift or Ctrl first to do many at once. A double-click on a file works too.
    - **Mark all copies** keeps only the suggested original of every set. **Clear marks** undoes all marks.
    - **Collapse all** and **Expand all** fold and unfold every set. Big results start folded.
-3. **Delete marked:** the marked copies move to the bin.
+3. **Compare:** the file you clicked is shown on the left and the file it is compared with on the right, each with a
+   coloured label: green for the likely original, blue for a copy that is in use, red for one marked for deletion, grey
+   for a copy that stays. Everything that differs between the two (folder, name, dates) is written in orange.
+4. **Delete marked:** the marked copies move to the bin.
+
+**About the two dates:** *Last changed* is when the file's content was last edited. *Created here* is when this file
+appeared in this folder. A copy keeps the first and gets a new second, so a copy's *Created here* is usually later than
+its *Last changed*. That is one of the ways the likely original is picked.
 
 ## Smart search
 
